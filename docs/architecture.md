@@ -45,6 +45,8 @@ Each one is a single percent-encoded JSON string. See `encodeMessage` in [`lib/c
 | `ready`, `visible` | nothing, true or false | Sends the state, starts or stops the clock |
 | `marker`, `note` | nothing | Same as the shortcuts |
 | `edit`, `delete`, `jump` | id of a note | Checks that it exists and, to jump, that it belongs to the open video |
+| `step` | 1 or -1 | Goes to the next or the previous note |
+| `mark-earlier` | 0, 2, 3, 5 or 10 | Saves the setting |
 | `typing`, `save` | `{ token, title, description, category }`, with `typed` or `resume` | Checks the token and the text |
 | `cancel` | `{ token, resume }` | Closes the editor |
 | `undo` | nothing | Puts the last deleted note back |

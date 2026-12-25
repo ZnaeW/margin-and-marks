@@ -240,6 +240,23 @@ class PanelTest(unittest.TestCase):
         panel.settle()
         self.assertEqual(self.app.get("p.seeks.length"), 1, "a click away from the marks does nothing")
 
+    def test_previous_next_and_marking_earlier(self):
+        panel = self.start()
+        self.assertFalse(self.visible(panel, "#steps"), "nothing to move through yet")
+        self.app.run("p.position = 100")
+        self.click(panel, "#add-marker")
+        self.assertEqual(panel.eval("[earlier.value, earlier.selectedOptions[0].text]"), ["0", "when I press"])
+        panel.eval("(() => { earlier.value = '5'; earlier.dispatchEvent(new Event('change', { bubbles: true })); })()")
+        panel.settle()
+        self.assertEqual(panel.eval("earlier.value"), "5")
+        self.app.run("p.position = 200")
+        self.click(panel, "#add-marker")
+        self.app.run("p.position = 0")
+        self.click(panel, "#go-next")
+        self.click(panel, "#go-next")
+        self.click(panel, "#go-previous")
+        self.assertEqual(self.app.get("p.seeks"), [100, 195, 100])
+
     def test_marks_and_text_over_the_video(self):
         for dark in (False, True):
             self.app = App(ROOT)

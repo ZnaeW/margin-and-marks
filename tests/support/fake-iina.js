@@ -79,6 +79,7 @@ function createFakeApp(sources, options) {
       overlayOutbox: [],
       menu: [],
       seeks: [],
+      osd: [],
     };
     const listeners = {};
     let panelListeners = {};
@@ -210,7 +211,7 @@ function createFakeApp(sources, options) {
           player.seeks.push(seconds);
           player.position = seconds;
         },
-        osd: () => (settings.permissions.includes("show-osd") ? undefined : denied("show-osd")),
+        osd: (text) => (settings.permissions.includes("show-osd") ? void player.osd.push(text) : denied("show-osd")),
       },
       mpv: {
         getFlag: (name) => property(name) === true,

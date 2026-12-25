@@ -93,6 +93,16 @@ Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. 
 | 12 | | Write `<b>bold</b>`, `"quotes"`, a backtick, accents and an emoji | They appear exactly as written, in the panel and over the video | Pending |
 | 13 | | Press **Copy notes** and paste in another app | All the notes of the video are there, in order, with their line breaks | Pending |
 
+### New in 0.4.0
+
+| # | | Check | Expected | 0.4.0 |
+|---|---|---|---|---|
+| 38 | B | With the panel closed, press <kbd>⌃K</kbd> and <kbd>⌃J</kbd> several times, playing and paused | Each press goes to the next or previous note, a message says which, and playback stays as it was | Pending |
+| 39 | | Press <kbd>⌃K</kbd> three times quickly | It ends at the third note | Pending |
+| 40 | | Let a note go by, then press <kbd>⌃J</kbd> | It goes back to that note. Pressing it again goes to the one before | Pending |
+| 41 | B | Choose **3 seconds before** and press <kbd>⌃M</kbd> | The marker is 3 seconds before, and the setting is still there after restarting IINA | Pending |
+| 42 | | Press <kbd>⌃K</kbd> while writing a note | The video moves, and the text and the time of the note don't change | Pending |
+
 ### Nothing gets lost
 
 | # | | Check | Expected | 0.3.0 |

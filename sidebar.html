@@ -35,6 +35,15 @@
         <div id="played"></div>
         <div id="marks"></div>
       </div>
+      <div id="steps" class="actions" hidden>
+        <button type="button" id="go-previous">
+          <span data-text="actions.previous"></span><kbd id="previous-keys"></kbd>
+        </button>
+        <button type="button" id="go-next">
+          <span data-text="actions.next"></span><kbd id="next-keys"></kbd>
+        </button>
+      </div>
+      <label id="earlier-row" class="hint"><span data-text="actions.earlier"></span><select id="earlier"></select></label>
       <p id="reason" class="hint"></p>
       <p id="shortcut-warning" class="hint"></p>
     </header>

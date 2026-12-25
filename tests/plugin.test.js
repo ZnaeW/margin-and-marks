@@ -306,7 +306,7 @@ test("malformed panel messages change nothing", () => {
   const { app, player, panel } = start();
   player.press("Ctrl+m");
   const before = app.disk.preferences;
-  const names = ["ready", "visible", "edit", "typing", "save", "cancel", "delete", "undo", "jump", "dismiss", "repair", "show-on-video", "unknown"];
+  const names = ["ready", "visible", "edit", "typing", "save", "cancel", "delete", "undo", "jump", "dismiss", "repair", "show-on-video", "step", "mark-earlier", "unknown"];
   const bodies = [undefined, "null", "5", "true", '"%"', '"text"', "[]", '{"token":1}', '{"__proto__":{"x":1}}'];
   names.forEach((name) => bodies.forEach((body) => player.fromPanel(name, body)));
   names.forEach((name) => [null, [], {}, "../../etc", 1e999, { token: 99, title: "x", description: "", category: "" }]
@@ -586,6 +586,106 @@ test("notes reach the disk before the plugin is updated, and the update finds th
   const updated = app.openPlayer({ windowLoaded: true, media: HALF_GUARD });
   assert.equal(connectPanel(updated).state.notes.length, 1);
   assert.equal(saved(app)[0].timestampSeconds, 12);
+});
+
+/** Saves a marker at each time and leaves playback at the last one. */
+function markAt(player, ...times) {
+  times.forEach((seconds) => { player.position = seconds; player.press("Ctrl+m"); });
+}
+
+test("the shortcuts go to the next and the previous note", () => {
+  const { player } = start({ duration: 600 });
+  markAt(player, 10, 20, 30);
+  player.osd.length = 0;
+  player.position = 0;
+  const landed = () => player.emit("mpv.playback-restart");
+  ["Ctrl+k", "Ctrl+k", "Ctrl+k", "Ctrl+k", "Ctrl+j", "Ctrl+j", "Ctrl+j"].forEach((keys) => { player.press(keys); landed(); });
+  assert.deepEqual(player.seeks, [10, 20, 30, 20, 10]);
+  assert.deepEqual(player.osd, ["1 of 3: 00:10 Marker", "2 of 3: 00:20 Marker", "3 of 3: 00:30 Marker", "No later notes",
+    "2 of 3: 00:20 Marker", "1 of 3: 00:10 Marker", "No earlier notes"]);
+  assert.equal(player.paused, false, "playback is left as it was");
+});
+
+test("previous repeats a note that playback passed, and goes further back right after a jump", () => {
+  const { player } = start({ duration: 600 });
+  markAt(player, 10, 20);
+  player.position = 24;
+  player.press("Ctrl+j");
+  player.emit("mpv.playback-restart");
+  player.position = 21.5;
+  player.press("Ctrl+j");
+  player.emit("mpv.playback-restart");
+  player.position = 19;
+  player.press("Ctrl+j");
+  assert.deepEqual(player.seeks, [20, 10, 10]);
+});
+
+test("quick presses don't wait for each jump to land", () => {
+  const { player } = start({ duration: 600 });
+  markAt(player, 10, 20, 30);
+  player.position = 0;
+  player.iina.core.seekTo = (seconds) => player.seeks.push(seconds);
+  ["Ctrl+k", "Ctrl+k", "Ctrl+k", "Ctrl+j"].forEach((keys) => player.press(keys));
+  assert.deepEqual(player.seeks, [10, 20, 30, 20]);
+});
+
+test("notes at the same moment are all visited, and a jump that lands slightly off doesn't repeat one", () => {
+  const { player, panel } = start({ duration: 600 });
+  markAt(player, 10, 10, 20);
+  player.position = 0;
+  for (let i = 0; i < 3; i += 1) {
+    player.press("Ctrl+k");
+    player.position -= 0.04;
+    player.emit("mpv.playback-restart");
+  }
+  assert.deepEqual(player.seeks, [10, 10, 20]);
+  // A click in the list counts as being there too.
+  panel.send("jump", panel.receive().notes[1].id);
+  player.emit("mpv.playback-restart");
+  player.press("Ctrl+k");
+  assert.deepEqual(player.seeks.slice(-1), [20]);
+});
+
+test("moving between notes stays inside the open video", () => {
+  const { player, panel } = start({ duration: 600 });
+  markAt(player, 10, 500);
+  player.press("Ctrl+j");
+  player.open("/Videos/Other.mp4");
+  player.press("Ctrl+k");
+  assert.equal(player.osd.pop(), "No later notes");
+  player.open(HALF_GUARD, { duration: 100, position: 50 });
+  panel.send("step", 1);
+  assert.equal(player.seeks.pop(), 100, "a note beyond the end goes to the end");
+});
+
+test("the message shortens a long title", () => {
+  const { player, panel } = start();
+  player.press("Ctrl+n");
+  panel.save({ title: "🥋".repeat(70) });
+  player.position = 0;
+  player.press("Ctrl+k");
+  assert.equal(player.osd.pop(), `1 of 1: 04:21 ${"🥋".repeat(60)}…`);
+});
+
+test("notes can be placed a few seconds before the key press, and the choice is remembered", () => {
+  const { app, player, panel } = start({ position: 100 });
+  assert.equal(panel.state.markEarlier, 0, "off unless the user asks for it");
+  panel.send("mark-earlier", 4);
+  assert.equal(panel.state.markEarlier, 0, "only the offered values are accepted");
+  panel.send("mark-earlier", 3);
+  player.press("Ctrl+m");
+  assert.equal(player.osd.pop(), "Marker saved at 01:37");
+  player.position = 200;
+  player.press("Ctrl+n");
+  assert.equal(panel.receive().editor.seconds, 197);
+  panel.save({ title: "a" });
+  player.position = 1;
+  player.press("Ctrl+m");
+  assert.deepEqual(saved(app).map((note) => note.timestampSeconds), [97, 197, 0]);
+  app.quit();
+  const reopened = app.openPlayer();
+  reopened.open(HALF_GUARD);
+  assert.equal(connectPanel(reopened).state.markEarlier, 3);
 });
 
 test("a full session logs no unexpected errors", () => {

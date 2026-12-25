@@ -11,15 +11,18 @@
  */
 const { core, mpv, event, menu, sidebar, overlay, preferences, input, file, utils } = iina;
 
-const { encodeMessage, decodeMessage, formatTime } = require("./lib/common.js");
+const { MARK_EARLIER, encodeMessage, decodeMessage, formatTime, neighbourNote } = require("./lib/common.js");
 const { createTranslator } = require("./lib/strings.js");
 const { describeMedia } = require("./lib/media.js");
 const { isObject, isId, readFields } = require("./lib/validation.js");
 const { createStorage, StorageError } = require("./lib/storage.js");
 
-const SHORTCUTS = { marker: "Ctrl+m", note: "Ctrl+n", panel: "Ctrl+Shift+n" };
-const SHORTCUT_LABELS = { marker: "⌃M", note: "⌃N", panel: "⌃⇧N" };
+const SHORTCUTS = { marker: "Ctrl+m", note: "Ctrl+n", previous: "Ctrl+j", next: "Ctrl+k", panel: "Ctrl+Shift+n" };
+const SHORTCUT_LABELS = { marker: "⌃M", note: "⌃N", previous: "⌃J", next: "⌃K", panel: "⌃⇧N" };
 const POSITION_INTERVAL_MS = 500;
+/** For this long after going to a note, "previous" means the one before it. */
+const AT_NOTE_SECONDS = 3;
+const OSD_TITLE_LENGTH = 60;
 
 const languages = utils.preferredLocalizations();
 const t = createTranslator(languages);
@@ -43,6 +46,8 @@ let editorCount = 0;
 let lastDeleted = null;
 let notice = null;
 let noticeCount = 0;
+/** The note last gone to: { id, seconds, landed }. Seeking takes a moment, so it starts as not landed. */
+let reached = null;
 let latestId = null;
 
 /* ---------- Player ---------- */
@@ -55,6 +60,8 @@ function currentMedia() {
  * Reads the video and the time as a pair, straight from mpv. IINA's own copies of
  * these values refresh later and separately, so near a change of video they could
  * pair one file's time with another file's path.
+ *
+ * The time can be a few seconds before the key press, if the user chose so.
  */
 function captureMoment() {
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -64,9 +71,14 @@ function captureMoment() {
     const media = describeMedia(path);
     if (media.reason) return { reason: media.reason };
     if (!Number.isFinite(seconds)) return { reason: "loading" };
-    return { media, seconds: Math.max(0, Math.round(seconds * 1000) / 1000) };
+    return { media, seconds: Math.max(0, Math.round((seconds - markEarlier()) * 1000) / 1000) };
   }
   return { reason: "loading" };
+}
+
+function markEarlier() {
+  const seconds = preferences.get("markEarlier");
+  return MARK_EARLIER.includes(seconds) ? seconds : 0;
 }
 
 /* ---------- Panel output ---------- */
@@ -128,6 +140,7 @@ function sendState(focusEditor) {
       duration: readNumber("duration"),
       notes,
       showOnVideo: preferences.get("showOnVideo") !== false,
+      markEarlier: markEarlier(),
       editor: editorState(media),
       focusEditor: Boolean(focusEditor),
       latestId,
@@ -135,7 +148,12 @@ function sendState(focusEditor) {
       problem: status.problem,
       copyIsCurrent: status.copyIsCurrent,
       unreadable: status.unreadable,
-      shortcuts: { marker: shortcutState("marker"), note: shortcutState("note") },
+      shortcuts: {
+        marker: shortcutState("marker"),
+        note: shortcutState("note"),
+        previous: shortcutState("previous"),
+        next: shortcutState("next"),
+      },
     })
   );
 }
@@ -355,8 +373,34 @@ function jumpTo(id) {
   const note = isId(id) ? storage.get(id) : undefined;
   if (!note) throw new StorageError("not-found");
   if (note.mediaKey !== currentMedia().key) throw new StorageError("other-video");
+  goTo(note.id, note.timestampSeconds);
+}
+
+function goTo(id, noteSeconds) {
   const duration = readNumber("duration");
-  core.seekTo(duration === null ? note.timestampSeconds : Math.min(note.timestampSeconds, duration));
+  const seconds = duration === null ? noteSeconds : Math.min(noteSeconds, duration);
+  reached = { id, seconds, landed: false };
+  core.seekTo(seconds);
+}
+
+/** Goes to the next note (1) or the previous one (-1), and says which one it is. */
+function stepNote(step) {
+  const media = currentMedia();
+  if (media.reason) return report(`reason.${media.reason}`);
+  requireUnlocked();
+  const position = readNumber("time-pos");
+  if (position === null) return report("reason.loading");
+  // Until a jump lands, mpv still gives the old time. Quick presses count from where it is going.
+  const seconds = reached && !reached.landed ? reached.seconds : position;
+  const since = reached ? seconds - reached.seconds : null;
+  const atId = reached && since > -0.5 && since < AT_NOTE_SECONDS ? reached.id : null;
+  const notes = notesToDraw(media);
+  const note = neighbourNote(notes, seconds, step, atId);
+  if (!note) return core.osd(t(step < 0 ? "osd.no-previous" : "osd.no-next"));
+  goTo(note.id, note.seconds);
+  const letters = [...(note.title || t("list.marker"))];
+  const title = letters.length > OSD_TITLE_LENGTH ? `${letters.slice(0, OSD_TITLE_LENGTH).join("")}…` : letters.join("");
+  core.osd(t("osd.note", { index: notes.indexOf(note) + 1, count: notes.length, time: formatTime(note.seconds), title }));
 }
 
 function togglePlayback() {
@@ -384,6 +428,8 @@ function updateMenu(refresh) {
   menu.removeAllItems();
   add("marker", () => run(() => addMarker(false)), available);
   add("note", () => run(addNoteAndPause), available);
+  add("previous", () => run(() => stepNote(-1)), available);
+  add("next", () => run(() => stepNote(1)), available);
   add("panel", () => run(() => { if (panelLoaded) sidebar.show(); }), true);
   if (refresh) menu.forceUpdate();
 }
@@ -414,6 +460,13 @@ function loadPanel() {
   on("delete", deleteNote);
   on("undo", undoDelete);
   on("jump", jumpTo);
+  on("step", (step) => {
+    if (step === 1 || step === -1) stepNote(step);
+  });
+  on("mark-earlier", (seconds) => {
+    if (MARK_EARLIER.includes(seconds)) remember("markEarlier", seconds);
+    sendState();
+  });
   on("toggle-playback", togglePlayback);
   on("show-on-video", (value) => {
     if (typeof value === "boolean") remember("showOnVideo", value);
@@ -440,6 +493,7 @@ function refresh() {
     notice = null;
     lastDeleted = null;
     latestId = null;
+    reached = null;
     // The pause belonged to the previous video, so it is no longer ours to undo.
     if (editor && editor.media.key !== key) editor.pausedByPlugin = false;
   }
@@ -481,7 +535,10 @@ listen("iina.plugin-overlay-loaded", () => {
 listen("iina.file-started", onFileStarted);
 listen("iina.file-loaded", refresh);
 listen("mpv.end-file", refresh);
-listen("mpv.playback-restart", sendPosition);
+listen("mpv.playback-restart", () => {
+  if (reached) reached.landed = true;
+  sendPosition();
+});
 listen("mpv.pause.changed", () => {
   if (!mpv.getFlag("pause")) {
     // Playing again while a note is open is the user's decision. Leave it alone from here on.

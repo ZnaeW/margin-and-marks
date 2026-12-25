@@ -1,6 +1,6 @@
 {
   "name": "Margin & Marks",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "identifier": "io.github.znaew.video-notes",
   "description": "Mark moments and write notes while you watch, then jump back to them. Your notes stay on this Mac.",
   "author": {
@@ -14,6 +14,7 @@
     "library": "",
     "setAside": "",
     "resumeAfterNote": true,
+    "markEarlier": 0,
     "showOnVideo": true
   }
 }

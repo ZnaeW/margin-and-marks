@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org) and the format of [Keep a Changelog](https://keepachangelog.com).
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- Go to the previous or the next note with <kbd>⌃J</kbd> and <kbd>⌃K</kbd>, the panel or the **Plugin** menu. A message says which one it is.
+- **Save the time** can place new notes 2, 3, 5 or 10 seconds before the key press. It is off unless you choose it.
+
 ## [0.3.0] - Unreleased
 
 ### Added

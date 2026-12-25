@@ -7,7 +7,7 @@
  * never reach this page.
  */
 (function () {
-  const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf, notesToMarkdown } = window.MarginAndMarksCommon;
+  const { LIMITS, CATEGORIES, MARK_EARLIER, encodeMessage, decodeMessage, formatTime, noteAt, percentOf, notesToMarkdown } = window.MarginAndMarksCommon;
   const { createTranslator } = window.MarginAndMarksStrings;
 
   const CONFIRMATION_MS = 4000;
@@ -34,6 +34,9 @@
     });
     $("category").replaceChildren(
       ...["", ...CATEGORIES].map((id) => new Option(t(`category.${id || "none"}`), id))
+    );
+    $("earlier").replaceChildren(
+      ...MARK_EARLIER.map((seconds) => new Option(seconds ? t("earlier.some", { seconds }) : t("earlier.0"), seconds))
     );
   }
 
@@ -98,7 +101,10 @@
     $("add-note").disabled = locked;
     $("reason").textContent = state.reason ? t(`reason.${state.reason}`) : "";
     const taken = [];
-    ["marker", "note"].forEach((name) => {
+    $("steps").hidden = locked || state.notes.length === 0;
+    $("earlier-row").hidden = locked;
+    $("earlier").value = state.markEarlier;
+    ["marker", "note", "previous", "next"].forEach((name) => {
       const { label, taken: isTaken } = state.shortcuts[name];
       $(`${name}-keys`).textContent = isTaken ? "" : label;
       if (isTaken) taken.push(label);
@@ -338,6 +344,9 @@
 
   $("add-marker").addEventListener("click", () => send("marker"));
   $("add-note").addEventListener("click", () => send("note"));
+  $("go-previous").addEventListener("click", () => send("step", -1));
+  $("go-next").addEventListener("click", () => send("step", 1));
+  $("earlier").addEventListener("change", (event) => send("mark-earlier", Number(event.target.value)));
   $("undo").addEventListener("click", () => send("undo"));
   $("copy").addEventListener("click", copyNotes);
   $("dismiss").addEventListener("click", () => send("dismiss", state.notice && state.notice.id));

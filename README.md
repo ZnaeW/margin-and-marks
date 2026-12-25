@@ -14,7 +14,7 @@ Margin & Marks adds a small panel to [IINA](https://iina.io), the media player f
 
 *The panel, and what is drawn over the video, as rendered by the test suite in WebKit, the engine IINA uses for plugin pages.*
 
-> **Status: 0.3.0, preview.** What has been checked in the real app, and on which versions, is in [docs/testing.md](docs/testing.md).
+> **Status: 0.4.0, in development.** What has been checked in the real app, and on which versions, is in [docs/testing.md](docs/testing.md).
 
 ## Quick start
 
@@ -33,6 +33,8 @@ There is nothing to build and no Terminal. If you would rather have the file, do
 - **Notes.** Press <kbd>⌃N</kbd> to pause and write a title, a note and an optional type. The time is the one when you pressed the key, not when you finished writing.
 - **Notes you can see coming.** A thin line at the bottom of the video shows a mark for each note. When playback reaches one, its text appears for a few seconds. You can turn this off with **Show on video**.
 - **One click back.** Click a note, or its mark on the panel's timeline, to go to that exact moment.
+- **Review without the mouse.** <kbd>⌃J</kbd> and <kbd>⌃K</kbd> go to the previous and the next note, even with the panel closed.
+- **Catch what you just saw.** If you tend to press late, **Save the time** can place new notes a few seconds before the key press.
 - **Playback as you left it.** The video resumes only if the plugin paused it, and only if you want it to.
 - **Notes stay with their video.** Two files with the same name in different folders have separate notes, and a note you are writing keeps its video even if the player moves on to the next one.
 - **Your notes are yours.** **Copy notes** puts all the notes of a video on the clipboard as Markdown, ready for Obsidian, Notion or an email.
@@ -42,6 +44,7 @@ There is nothing to build and no Terminal. If you would rather have the file, do
 |---|---|---|
 | Add a marker | <kbd>⌃M</kbd> | Panel, **Plugin** menu |
 | Add a note and pause | <kbd>⌃N</kbd> | Panel, **Plugin** menu |
+| Go to the previous or next note | <kbd>⌃J</kbd> <kbd>⌃K</kbd> | Panel, **Plugin** menu |
 | Show the panel | <kbd>⌃⇧N</kbd> | **Plugin** menu |
 | Save the note | <kbd>↩</kbd> in the title, <kbd>⌘↩</kbd> anywhere | |
 | Cancel the note | <kbd>esc</kbd> | |
