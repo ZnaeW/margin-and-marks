@@ -20,6 +20,7 @@ A change should keep these true. If it can't, open an issue first so we can talk
 | `sidebar.html`, `.css`, `.js` | The panel. It draws state and reports actions, nothing else |
 | `overlay.html`, `.css`, `.js` | The marks and text over the video. It only draws |
 | `lib/storage.js` | Saving, the safety copy and recovery |
+| `lib/library.js` | Looks at all the videos: the list, the search and moved files |
 | `lib/validation.js` | Checks for panel messages and stored data |
 | `lib/media.js` | Identifies the open file |
 | `lib/common.js`, `lib/strings.js` | Shared with the pages: message encoding, limits, timeline math, texts |

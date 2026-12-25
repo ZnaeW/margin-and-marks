@@ -14,7 +14,7 @@ Three programs that don't share memory, each with one job:
 ```
 
 - **`main.js`** runs in IINA's JavaScript engine, one copy per player window. It is the only part that knows which file is open, and the only one that talks to the player and to the storage.
-- **`sidebar.js`** and **`overlay.js`** run in web views. They draw the last state they received. They don't know any path, and don't decide anything about a note.
+- **`sidebar.js`** and **`overlay.js`** run in web views. They draw the last state they received. They don't know any path, and don't decide anything about a note. `review.js` is the part of the panel that asks what you remember. It works with the notes in view and saves nothing.
 
 ## From a key press to the disk
 
@@ -23,7 +23,7 @@ Three programs that don't share memory, each with one job:
 3. `openEditor()` fixes that video and that time. Nothing that happens later in the player changes them.
 4. The panel receives the state, shows the editor and sends what is typed, so that the text survives if the window closes.
 5. On **Save**, `readFields()` checks the text again. The panel sends the number of the editor it is answering, and an old number is ignored.
-6. `storage.add()` writes the whole library to the preferences, reads it back, and then does the same with the safety copy.
+6. `storage.add()` adds the size and duration of the video, writes the whole library to the preferences, reads it back, and then does the same with the safety copy.
 7. `sendState()` sends the new state to both pages.
 
 ## Messages
@@ -34,7 +34,7 @@ Each one is a single percent-encoded JSON string. See `encodeMessage` in [`lib/c
 
 | Name | To | Content |
 |---|---|---|
-| `state` | Panel | Everything it draws: file name, time, duration, notes, open editor, notice, problems, shortcuts and settings |
+| `state` | Panel | Everything it draws: file name, time, duration, notes, open editor, notice, problems, shortcuts and settings. `moved` is there when another path has notes that seem to be of this video, and `library` while the panel shows all the videos |
 | `state` | Overlay | `{ duration, seconds, notes }` |
 | `position` | Both | The time in seconds, or `null`. Sent twice per second while playing and visible |
 
@@ -47,9 +47,13 @@ Each one is a single percent-encoded JSON string. See `encodeMessage` in [`lib/c
 | `edit`, `delete`, `jump` | id of a note | Checks that it exists and, to jump, that it belongs to the open video |
 | `step` | 1 or -1 | Goes to the next or the previous note |
 | `mark-earlier` | 0, 2, 3, 5 or 10 | Saves the setting |
-| `typing`, `save` | `{ token, title, description, category }`, with `typed` or `resume` | Checks the token and the text |
+| `go` | id of a note | Goes to it in any video: the open one, one in the playlist, or one that the user has to open |
+| `library` | `{ text, filter }`, or nothing | Searches all the videos, or stops showing them |
+| `library-video` | id of any note of a video | Shows or hides the notes of that video |
+| `bring`, `decline` | id of any note of a video | Moves the notes of that video to the open one, or remembers that they are different |
+| `typing`, `save` | `{ token, title, description, category, tags }`, with `typed` or `resume` | Checks the token and the text |
 | `cancel` | `{ token, resume }` | Closes the editor |
-| `undo` | nothing | Puts the last deleted note back |
+| `undo` | nothing | Takes back the last deletion or move |
 | `dismiss` | number of the notice | Removes it, if it is still the same one |
 | `show-on-video` | true or false | Saves the setting |
 | `toggle-playback` | nothing | Plays or pauses |
@@ -72,6 +76,20 @@ The library is one JSON string with a revision number that goes up with every sa
 | Either one written by a newer version | | Stops and asks to update the plugin |
 
 While it is stopped, nothing can be saved. Windows share the preferences, so each read compares them with what it had, and picks up what another window saved.
+
+## Recognizing a moved file
+
+A plugin can't check whether a file still exists without access to all of them. So nothing is assumed about the old path. When a video opens, `findMoved()` in [`lib/library.js`](../lib/library.js) looks for notes under other paths:
+
+| Size and duration | Name | Result |
+|---|---|---|
+| Both match | Any | Offers the notes as the same file |
+| Any of them differs | Any | Another video, even with the same name |
+| Not known, for notes from before 0.4.0 | The same, and the open video has no notes | Asks if it is the same |
+
+Notes only move when the user says so, and it can be undone. A "no" is saved.
+
+The size, duration and tags were added without changing the version of the format. Versions before 0.4.0 can read the notes, and only lose the size and duration when they save.
 
 ## Clean-up
 

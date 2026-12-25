@@ -32,4 +32,4 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: Margin & Marks 0.3.0, IINA 1.5.2, macOS 26.2
+      placeholder: Margin & Marks 0.4.0, IINA 1.5.2, macOS 26.2

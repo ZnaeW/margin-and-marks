@@ -45,7 +45,7 @@ body:
     attributes:
       label: Versions
       description: Margin & Marks and IINA are in Settings → Plugins and IINA → About. macOS is in the Apple menu → About This Mac.
-      placeholder: Margin & Marks 0.3.0, IINA 1.5.2, macOS 26.2, Apple silicon
+      placeholder: Margin & Marks 0.4.0, IINA 1.5.2, macOS 26.2, Apple silicon
     validations:
       required: true
   - type: textarea

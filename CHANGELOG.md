@@ -8,6 +8,17 @@ This project follows [Semantic Versioning](https://semver.org) and the format of
 
 - Go to the previous or the next note with <kbd>⌃J</kbd> and <kbd>⌃K</kbd>, the panel or the **Plugin** menu. A message says which one it is.
 - **Save the time** can place new notes 2, 3, 5 or 10 seconds before the key press. It is off unless you choose it.
+- Search the notes by words, type or tag.
+- **All videos** lists every video with notes, searches in all of them, and goes to a note of any of them.
+- **Review** shows the title of a note and waits before showing the rest. The ones you miss come back at the end.
+- Your own tags, next to the type. The ones you have used are suggested.
+- The panel recognizes a video that was moved or renamed by its size and duration, and offers its notes. They can also be moved by hand.
+
+### Changed
+
+- **Copy notes** copies the notes in view, with their tags.
+- **Show on video** is now under **Options**.
+- The size and duration of each video with notes are saved with them.
 
 ## [0.3.0] - Unreleased
 

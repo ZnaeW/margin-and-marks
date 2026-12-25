@@ -2,7 +2,7 @@
 
 Four levels, kept apart on purpose. Passing one says nothing about the next: a feature counts as verified in IINA only after its row in [the third table](#3-by-hand-in-iina) has a result.
 
-| Level | What it proves | State for 0.3.0 |
+| Level | What it proves | State for 0.4.0 |
 |---|---|---|
 | 1. Read in IINA's source | What IINA is written to do | Done for 1.5.2 |
 | 2. Automated | The plugin does its part, with a simulated player | Passing |
@@ -26,6 +26,7 @@ Checked against the source of IINA 1.5.2 (build 184), not run:
 
 - The plugin system is on by default, and an installed plugin is turned on by itself.
 - **Get Plugins…** accepts `owner/repository`. It installs the package of the latest full release or, without one, the content of `main`. GitHub doesn't count previews as the latest release.
+- Plugins can't open a file without `file-system`. They can read the playlist and play what is in it.
 - Opening an `.iinaplgz` file with IINA installs it, like **Install Local Package…**
 - Installing over an existing copy removes only the plugin's folder. Its preferences and data stay. The same goes for uninstalling.
 - Updating, turning off and reloading a plugin drop it without any event, so text in an open editor can't be saved.
@@ -35,7 +36,7 @@ Checked against the source of IINA 1.5.2 (build 184), not run:
 
 | Suite | Kind |
 |---|---|
-| `tests/validation.test.js`, `tests/storage.test.js` | Unit |
+| `tests/validation.test.js`, `tests/storage.test.js`, `tests/library.test.js` | Unit |
 | `tests/plugin.test.js` | Integration, with a simulated IINA (`tests/support/fake-iina.js`) |
 | `tests/package.test.js` | Package, permissions and documentation |
 | `tests/webkit/test_panel.py` | The real JavaScriptCore and WebKit engines, through WebKitGTK on Linux |
@@ -48,6 +49,10 @@ macOS uses the same engines in a different build, so differences are possible.
 | Playback | Restored after save and cancel, the user's own play and pause respected |
 | Identity | Same name in different folders, accents, streams refused |
 | Changing video | An open note keeps its video, undo doesn't cross videos |
+| Finding | Words, accents, types, tags, file names, long lists cut short and saying so |
+| Other videos | Opened from the playlist, waited for in any window, not forever |
+| Moved files | Offered only with the same size and duration, never by name if those differ, moved and undone, a "no" remembered |
+| Review | Order, second tries, only the notes in view |
 | Storage | Restart, update, backup, damaged, missing, unreadable and newer data, failed writes, two windows |
 | Marks | Position, shown and hidden with the video and the setting, idle when not needed, text shown at its moment, nearest mark clicked |
 | Security | Permissions, forbidden calls, network blocked from the pages, hostile text, malformed messages, nothing private in the log |
@@ -66,23 +71,23 @@ sw_vers; uname -m; defaults read /Applications/IINA.app/Contents/Info CFBundleSh
 
 | Date | Plugin | IINA | macOS | Mac |
 |---|---|---|---|---|
-| | 0.3.0 | | | |
+| | 0.4.0 | | | |
 
-Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. Every row below still has to be checked with 0.3.0. **B** marks the ones that block a release.
+Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. Every row below still has to be checked with 0.4.0. **B** marks the ones that block a release.
 
 ### Install
 
-| # | | Check | Expected | 0.3.0 |
+| # | | Check | Expected | 0.4.0 |
 |---|---|---|---|---|
 | 1 | B | Open the `.iinaplgz` package with IINA | It asks only for on-screen messages and drawing on videos, installs and is turned on | Pending |
 | 2 | B | Uninstall, then use **Get Plugins…** with `ZnaeW/margin-and-marks` | It installs the version published on GitHub | Pending |
-| 3 | B | Save notes with an earlier version, then install 0.3.0 over it | IINA asks to reinstall, and the notes and settings are still there | Pending |
+| 3 | B | Save notes with an earlier version, then install 0.4.0 over it | IINA asks to reinstall, and the notes and settings are still there | Pending |
 | 4 | | Uninstall and install again | IINA works normally without the plugin, and the notes come back with it | Pending |
 | 5 | | Download the package with Safari | It arrives as one `.iinaplgz` file, not as a folder | Pending |
 
 ### Mark, write and go back
 
-| # | | Check | Expected | 0.3.0 |
+| # | | Check | Expected | 0.4.0 |
 |---|---|---|---|---|
 | 6 | B | Play a video and press <kbd>⌃M</kbd> with the panel closed | A message confirms the time and the video keeps playing | Pending |
 | 7 | B | Press <kbd>⌃N</kbd> and type right away | The panel opens and the text goes into the title | Pending |
@@ -102,10 +107,19 @@ Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. 
 | 40 | | Let a note go by, then press <kbd>⌃J</kbd> | It goes back to that note. Pressing it again goes to the one before | Pending |
 | 41 | B | Choose **3 seconds before** and press <kbd>⌃M</kbd> | The marker is 3 seconds before, and the setting is still there after restarting IINA | Pending |
 | 42 | | Press <kbd>⌃K</kbd> while writing a note | The video moves, and the text and the time of the note don't change | Pending |
+| 43 | B | Search for a word with other capitals or accents, then filter by a tag | Only the notes that match are left, and clearing the search brings all of them back | Pending |
+| 44 | B | With two videos of the same folder, open **All videos** and click a note of the other one | That video opens at the note | Pending |
+| 45 | B | Do the same with a video of another folder, and then open it from Finder | The panel says which one to open, and it goes to the note, in the same window or a new one | Pending |
+| 46 | B | Open a video with notes, quit, rename it, and open it again | The panel offers its notes. **Move here** brings them, and **Undo** takes them back | Pending |
+| 47 | B | Open two different videos with the same name | The panel offers nothing | Pending |
+| 48 | | Choose **It’s another video** for a copy of a file, and open it again | It doesn't ask again | Pending |
+| 49 | | Review three notes and miss one | It comes back at the end, and **Watch it** goes to its moment | Pending |
+| 50 | | Write two tags, and start a third that exists already | It is suggested, and a click adds it | Pending |
+| 51 | | Type in the search field and in the tags, including <kbd>space</kbd> and <kbd>⌃K</kbd> | Letters and spaces go into the field, and playback doesn't change except for the jump | Pending |
 
 ### Nothing gets lost
 
-| # | | Check | Expected | 0.3.0 |
+| # | | Check | Expected | 0.4.0 |
 |---|---|---|---|---|
 | 14 | B | Quit IINA with <kbd>⌘Q</kbd> and open the video again | All notes are there | Pending |
 | 15 | B | Start a note, write something and quit | The text was saved as a note | Pending |
@@ -119,7 +133,7 @@ Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. 
 
 ### On screen
 
-| # | | Check | Expected | 0.3.0 |
+| # | | Check | Expected | 0.4.0 |
 |---|---|---|---|---|
 | 23 | | Save a note with the panel closed | A mark appears at its place on the line at the bottom of the video | Pending |
 | 24 | | Play through a note with text | Its text appears at the top right for a few seconds, and subtitles stay readable | Pending |
@@ -132,7 +146,7 @@ Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. 
 
 ### Around the plugin
 
-| # | | Check | Expected | 0.3.0 |
+| # | | Check | Expected | 0.4.0 |
 |---|---|---|---|---|
 | 31 | | Give <kbd>⌃M</kbd> another use in IINA's key bindings | Yours works, and the panel says that the shortcut is taken | Pending |
 | 32 | | Open a stream | The buttons are gray and the panel says why | Pending |

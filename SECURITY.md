@@ -13,15 +13,15 @@ Margin & Marks is built to be small enough to read in one sitting: plain JavaScr
 | Pop-up alerts (`show-alert`) | Not requested. |
 | Video, audio and subtitle content | Never read. Media files are never modified. |
 
-The plugin reads the path, duration and position of the open file, and whether it is paused. It can pause, resume and seek.
+The plugin reads the path, size, duration and position of the open file, and whether it is paused. It can pause, resume and seek. When you choose a note of another video, it reads IINA's playlist to see if that video is there, and plays it. It can't add files to the playlist or open any other file.
 
 It writes to the clipboard only when you press **Copy notes**, and never reads it.
 
 ## What it stores
 
-Your notes, with the full path of each video, whether to resume after writing, and whether to show notes over the video. They are stored in the two files listed in the [README](README.md#your-data). Nothing is saved unless you create a marker or a note, except this: if you close the window with unsaved text in a note, the text is saved rather than lost.
+Your notes and their tags; the full path, size and duration of each video that has notes; which videos you said are not the same; and the choices in the panel. When the last note of a video is deleted, so is what was kept about that video. They are stored in the two files listed in the [README](README.md#your-data). Nothing is saved until you create a marker or a note. If you close the window with unsaved text in a note, the text is saved rather than lost.
 
-File paths never reach the pages, and the plugin writes neither paths nor note text to IINA's log. IINA does write the address of every file you open there, if you turn logging on in **Settings → Advanced**. Check a log before you share it.
+File paths never reach the pages. The panel only gets the name of a video and, in **All videos**, the name of the folder it is in. The plugin writes neither paths nor note text to IINA's log. IINA does write the address of every file you open there, if you turn logging on in **Settings → Advanced**. Check a log before you share it.
 
 ## When something can't be saved
 
