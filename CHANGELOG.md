@@ -12,6 +12,11 @@ This project follows [Semantic Versioning](https://semver.org) and the format of
 
 - The project is now called Margin & Marks. Existing notes are kept.
 
+### Fixed
+
+- If IINA loses its settings and the safety copy is there but can't be read, the plugin now stops and asks instead of starting empty and overwriting it.
+- A safety copy left over from deleted notes can no longer replace notes written later.
+
 ## [0.2.0] - 2026-12-25
 
 Tested privately and never released.

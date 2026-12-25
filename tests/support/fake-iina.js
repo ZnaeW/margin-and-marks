@@ -19,7 +19,7 @@
 function createFakeApp(sources, options) {
   const settings = Object.assign({ entry: "main.js", preferenceDefaults: {}, permissions: [] }, options);
   const app = {
-    disk: { preferences: null, data: {} },
+    disk: { preferences: null, data: {}, trash: [] },
     memory: {},
     failPreferenceWrites: false,
     failDataWrites: false,
@@ -257,6 +257,10 @@ function createFakeApp(sources, options) {
           app.disk.data[path] = content;
         },
         delete: (path) => { delete app.disk.data[dataPath(path)]; },
+        trash: (path) => {
+          app.disk.trash.push(app.disk.data[dataPath(path)]);
+          delete app.disk.data[path];
+        },
       },
       http: { get: () => denied("network-request"), post: () => denied("network-request") },
       utils: { exec: () => undefined, preferredLocalizations: () => (playerOptions && playerOptions.languages) || ["en"] },
