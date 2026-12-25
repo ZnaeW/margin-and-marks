@@ -13,7 +13,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "${1:-$root/dist}"
 out=$(cd "${1:-$root/dist}" && pwd)
 version=$(sed -n 's/.*"version": *"\([0-9.]*\)".*/\1/p' "$root/Info.json")
-package="$out/iina-video-notes-$version.iinaplgz"
+package="$out/margin-and-marks-$version.iinaplgz"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

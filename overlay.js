@@ -6,7 +6,7 @@
  * never receives clicks. Text is written with textContent, never as HTML.
  */
 (function () {
-  const { decodeMessage, formatTime, noteAt, percentOf } = window.VideoNotesCommon;
+  const { decodeMessage, formatTime, noteAt, percentOf } = window.MarginAndMarksCommon;
   const $ = (id) => document.getElementById(id);
   let state = { notes: [], duration: null };
 

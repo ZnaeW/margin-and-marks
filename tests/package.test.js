@@ -69,15 +69,15 @@ test("no file in the repository contains a home folder path or an email address"
 });
 
 test("the package holds exactly the reviewed files, with Info.json at its root", () => {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), "video-notes-"));
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "margin-and-marks-"));
   try {
     const build = () => {
       execFileSync("sh", [path.join(ROOT, "scripts", "package.sh"), out]);
-      return fs.readFileSync(path.join(out, `iina-video-notes-${INFO.version}.iinaplgz`));
+      return fs.readFileSync(path.join(out, `margin-and-marks-${INFO.version}.iinaplgz`));
     };
     const first = build();
     assert.ok(first.equals(build()), "building twice gives the same file");
-    const listed = execFileSync("unzip", ["-Z1", path.join(out, `iina-video-notes-${INFO.version}.iinaplgz`)], { encoding: "utf8" });
+    const listed = execFileSync("unzip", ["-Z1", path.join(out, `margin-and-marks-${INFO.version}.iinaplgz`)], { encoding: "utf8" });
     assert.deepEqual(listed.trim().split("\n").sort(), PACKAGED.slice().sort());
   } finally {
     fs.rmSync(out, { recursive: true });

@@ -1,6 +1,6 @@
 # Security
 
-Video Notes is built to be small enough to read in one sitting: plain JavaScript, no dependencies, no build step and nothing minified. The code you review is the code that runs.
+Margin & Marks is built to be small enough to read in one sitting: plain JavaScript, no dependencies, no build step and nothing minified. The code you review is the code that runs.
 
 ## What it can and can't do
 
@@ -44,6 +44,6 @@ Only the latest release gets security fixes.
 
 ## Reporting a vulnerability
 
-Please don't open a public issue. Use **Security → Report a vulnerability** in this repository, which is private. Include the versions of Video Notes, IINA and macOS, and the steps to reproduce it. Leave out personal paths and notes.
+Please don't open a public issue. Use **Security → Report a vulnerability** in this repository, which is private. Include the versions of Margin & Marks, IINA and macOS, and the steps to reproduce it. Leave out personal paths and notes.
 
 This is a project maintained in spare time. Expect a first answer within two weeks.

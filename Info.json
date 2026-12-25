@@ -1,5 +1,5 @@
 {
-  "name": "Video Notes",
+  "name": "Margin & Marks",
   "version": "0.2.0",
   "identifier": "io.github.znaew.video-notes",
   "description": "Mark moments and write notes while you watch, then jump back to them. Your notes stay on this Mac.",
@@ -8,7 +8,7 @@
     "url": "https://github.com/ZnaeW"
   },
   "entry": "main.js",
-  "sidebarTab": { "name": "Video Notes" },
+  "sidebarTab": { "name": "Margin & Marks" },
   "permissions": ["show-osd", "video-overlay"],
   "preferenceDefaults": {
     "library": "",

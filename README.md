@@ -1,8 +1,8 @@
-# Video Notes for IINA
+# Margin & Marks
 
-Mark moments and write notes while you watch, then jump back to them days later.
+**Video notes for IINA.** Mark moments and write notes while you watch, then jump back to them days later.
 
-Video Notes adds a small panel to [IINA](https://iina.io), the media player for macOS. It is made for anyone who learns from video: lectures, seminars, tutorials, conferences, language practice or training footage.
+Margin & Marks adds a small panel to [IINA](https://iina.io), the media player for macOS. It is made for anyone who learns from video: lectures, seminars, tutorials, conferences, language practice or training footage.
 
 <p>
   <img src="docs/images/panel-light.png" width="300" alt="The panel in light mode: five notes listed by time, each with a title and a type">
@@ -30,14 +30,14 @@ Video Notes adds a small panel to [IINA](https://iina.io), the media player for 
 
 You need IINA 1.5.2 or later.
 
-1. [Build the package](CONTRIBUTING.md#build-the-package). Once there is a release, you will be able to download `iina-video-notes-<version>.iinaplgz` instead.
+1. [Build the package](CONTRIBUTING.md#build-the-package). Once there is a release, you will be able to download `margin-and-marks-<version>.iinaplgz` instead.
 2. In IINA, open **Settings → Plugins → Install Local Package…** and choose the file.
 3. Review the two permissions it asks for (showing messages and drawing over the video) and choose **Install**.
 
 To check the download, compare its SHA-256 with the published one:
 
 ```sh
-shasum -a 256 iina-video-notes-*.iinaplgz
+shasum -a 256 margin-and-marks-*.iinaplgz
 ```
 
 **Update:** install the new package the same way. Your notes are kept.
@@ -90,7 +90,7 @@ Created and maintained by [ZnaeW](https://github.com/ZnaeW).
 
 This project was created to make active learning through video more accessible. Its development was supported by AI-assisted research, implementation, documentation and testing. It is shared with the IINA community as a free and open-source contribution.
 
-Video Notes is an independent project and is not affiliated with IINA.
+Margin & Marks is an independent project and is not affiliated with IINA.
 
 ## License
 

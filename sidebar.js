@@ -7,8 +7,8 @@
  * never reach this page.
  */
 (function () {
-  const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf } = window.VideoNotesCommon;
-  const { createTranslator } = window.VideoNotesStrings;
+  const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf } = window.MarginAndMarksCommon;
+  const { createTranslator } = window.MarginAndMarksStrings;
 
   const CONFIRMATION_MS = 4000;
   /** How close to a mark a click has to be, in pixels. */

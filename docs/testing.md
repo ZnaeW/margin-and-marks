@@ -52,7 +52,7 @@ Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. 
 | 12 | Switch between light and dark, and resize the panel | Everything stays readable | Pending |
 | 13 | Turn Wi-Fi off and repeat 2 to 6 | Everything works | Pending |
 | 14 | Watch IINA in Activity Monitor or a firewall, with other plugins disabled | The plugin adds no connections and no processes | Pending |
-| 15 | Load a subtitle file and enable your other plugins | Nothing changes for them or for Video Notes | Pending |
+| 15 | Load a subtitle file and enable your other plugins | Nothing changes for them or for Margin & Marks | Pending |
 | 16 | Compare the video's checksum before and after | Identical | Pending |
 | 17 | Install the package again, then uninstall it | Notes survive the update, and IINA works normally without the plugin | Pending |
 | 18 | Use the panel with VoiceOver | Every control is announced | Pending |

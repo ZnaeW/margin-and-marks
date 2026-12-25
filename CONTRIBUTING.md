@@ -24,6 +24,8 @@ A change should keep these true. If it can't, open an issue first so we can talk
 | `lib/media.js` | Identifies the open file |
 | `lib/common.js`, `lib/strings.js` | Shared with the pages: message encoding, limits, timeline math, texts |
 
+The identifier, `io.github.znaew.video-notes`, comes from the project's first name. It stays, because IINA stores each plugin's data under it: changing it would leave everyone's notes behind.
+
 Three things about IINA that are easy to miss: `require()` only works at the top level of a file, menu items must be replaced, not edited, once they have been shown, and calls to `overlay` are ignored until its page has loaded.
 
 ### Saved format
