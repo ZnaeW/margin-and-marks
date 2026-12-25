@@ -8,7 +8,7 @@ Margin & Marks is built to be small enough to read in one sitting: plain JavaScr
 |---|---|
 | Show on-screen messages (`show-osd`) | Requested. It confirms that a marker was saved. |
 | Draw over the video (`video-overlay`) | Requested. It shows the marks and the text of your notes. It gives no access to the picture, your files or the network. |
-| Network (`network-request`) | Not requested. No telemetry, analytics or update checks. |
+| Network (`network-request`) | Not requested. No telemetry, analytics or update checks. IINA itself uses the network when you install a plugin from GitHub. |
 | Your files and running programs (`file-system`) | Not requested. IINA refuses both without it. |
 | Pop-up alerts (`show-alert`) | Not requested. |
 | Video, audio and subtitle content | Never read. Media files are never modified. |
@@ -21,7 +21,21 @@ It writes to the clipboard only when you press **Copy notes**, and never reads i
 
 Your notes, with the full path of each video, whether to resume after writing, and whether to show notes over the video. They are stored in the two files listed in the [README](README.md#your-data). Nothing is saved unless you create a marker or a note, except this: if you close the window with unsaved text in a note, the text is saved rather than lost.
 
-File paths never reach the pages, and neither paths nor note text are written to IINA's log.
+File paths never reach the pages, and the plugin writes neither paths nor note text to IINA's log. IINA does write the address of every file you open there, if you turn logging on in **Settings → Advanced**. Check a log before you share it.
+
+## When something can't be saved
+
+Every change is written to both files. What happens if one of them fails:
+
+| What fails | What you see | What happens to the notes |
+|---|---|---|
+| IINA rejects the change | An error, and your text stays in the editor | Nothing changes |
+| Writing the preferences | Nothing, because IINA doesn't report it | The safety copy is ahead, and is used the next time IINA opens |
+| Writing the safety copy | A warning that stays until a save works | The latest changes are in the preferences, if IINA could write them. With a full disk it may not have |
+| Reading the preferences | The panel offers to restore from the safety copy, or to start again | Nothing is overwritten until you choose |
+| Reading both | The panel explains it, and only lets you start again | What was in the preferences is set aside inside them, and a copy that can't be read goes to the Trash |
+
+These cases are covered by automated tests with a simulated IINA. The ones that can be provoked in the real app are in [docs/testing.md](docs/testing.md).
 
 ## Design decisions worth reviewing
 
@@ -34,10 +48,11 @@ File paths never reach the pages, and neither paths nor note text are written to
 
 ## Known limits
 
-- **Notes aren't encrypted.** Anyone who can read your user folder can read them, and so can other IINA plugins with the `file-system` permission.
+- **Notes aren't encrypted.** Anyone who can read your user folder can read them, and so can other apps you run and other IINA plugins with the `file-system` permission. Staying on your Mac isn't the same as being protected from everything on it. If that matters to you, turn on FileVault and leave private details out of your notes.
+- **Backups include them.** Time Machine and similar tools copy the two files like any other.
 - **IINA's plugin system is the boundary.** A flaw in IINA or WebKit could bypass what is described here.
 - **IINA doesn't report failed preference writes.** The safety copy covers this case. If the copy can't be written either, the panel warns you.
-- The safety copy uses the plugin's private data folder, which IINA 1.5.2 allows without a permission. If a later version changes that, notes will still be saved in preferences and the panel will show the same warning.
+- The safety copy uses the plugin's private data folder, which IINA 1.5.2 allows without a permission, although [IINA's documentation](https://docs.iina.io/pages/dev-guide) lists the whole module under `file-system`. If a later version changes that, notes will still be saved in preferences and the panel will show the same warning.
 - The code hasn’t been audited by an independent party.
 
 ## Supported versions
@@ -48,4 +63,4 @@ Only the latest release gets security fixes.
 
 Please don't open a public issue. Use **Security → Report a vulnerability** in this repository, which is private. Include the versions of Margin & Marks, IINA and macOS, and the steps to reproduce it. Leave out personal paths and notes.
 
-This is a project maintained in spare time. Expect a first answer within two weeks.
+This project is maintained in spare time, so an answer can take a while.
