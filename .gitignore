@@ -1,0 +1,22 @@
+# Built packages
+dist/
+
+# System and editor files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Test leftovers
+__pycache__/
+screenshots/
+
+# Personal test material: never commit your own videos, subtitles or notes
+*.mp4
+*.mkv
+*.mov
+*.m4v
+*.webm
+*.srt
+*.vtt
+*.plist
