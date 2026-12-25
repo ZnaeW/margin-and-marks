@@ -5,29 +5,51 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please leave out file paths, note text and anything else you'd rather keep private.
-        For a security problem, follow SECURITY.md instead of opening an issue.
-  - type: textarea
-    id: what
-    attributes:
-      label: What happened, and what did you expect?
-    validations:
-      required: true
+        Please leave out file paths, note text and anything else you'd rather keep private. That includes screenshots and IINA's log, which contains the path of every file you open.
+        For a security problem, follow [SECURITY.md](https://github.com/ZnaeW/margin-and-marks/blob/main/SECURITY.md) instead of opening an issue.
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce it
+      placeholder: |
+        1. Open a video
+        2. Press ⌃N
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: If the panel showed a message, copy it here.
+    validations:
+      required: true
+  - type: dropdown
+    id: notes
+    attributes:
+      label: Did you lose any notes?
+      options:
+        - "No"
+        - "Yes"
+        - I'm not sure
     validations:
       required: true
   - type: input
     id: versions
     attributes:
       label: Versions
-      description: Margin & Marks, IINA and macOS
-      placeholder: Margin & Marks 0.3.0, IINA 1.5.2, macOS 26.2
+      description: Margin & Marks and IINA are in Settings → Plugins and IINA → About. macOS is in Apple menu → About This Mac.
+      placeholder: Margin & Marks 0.3.0, IINA 1.5.2, macOS 26.2, Apple silicon
     validations:
       required: true
   - type: textarea
     id: plugins
     attributes:
-      label: Other IINA plugins you have enabled
+      label: Other IINA plugins you have turned on
+      description: If you can, check whether it also happens with them turned off.

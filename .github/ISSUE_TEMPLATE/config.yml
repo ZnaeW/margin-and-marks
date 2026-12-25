@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Common problems
+    url: https://github.com/ZnaeW/margin-and-marks#if-something-doesnt-work
+    about: Shortcuts, a missing panel, notes that seem gone and other quick answers.
+  - name: Security problem
+    url: https://github.com/ZnaeW/margin-and-marks/security/advisories/new
+    about: Please report it in private, not as an issue.

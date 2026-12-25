@@ -1,0 +1,35 @@
+name: First impressions
+description: Tell us how installing and using it went, good or bad
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: Answer only what you want. Please leave out file paths and private notes.
+  - type: dropdown
+    id: installed
+    attributes:
+      label: Could you install it and save a note without help?
+      options:
+        - Yes, both
+        - I installed it, but couldn't save a note
+        - I couldn't install it
+    validations:
+      required: true
+  - type: textarea
+    id: hesitated
+    attributes:
+      label: Where did you hesitate or get stuck?
+  - type: textarea
+    id: use
+    attributes:
+      label: What do you use it for, or what would you use it for?
+      placeholder: Lectures, training footage, language practice…
+  - type: textarea
+    id: missing
+    attributes:
+      label: What would make you keep using it, or stop?
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: Margin & Marks 0.3.0, IINA 1.5.2, macOS 26.2
