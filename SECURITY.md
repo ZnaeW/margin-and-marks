@@ -15,6 +15,8 @@ Margin & Marks is built to be small enough to read in one sitting: plain JavaScr
 
 The plugin reads the path, duration and position of the open file, and whether it is paused. It can pause, resume and seek.
 
+It writes to the clipboard only when you press **Copy notes**, and never reads it.
+
 ## What it stores
 
 Your notes, with the full path of each video, whether to resume after writing, and whether to show notes over the video. They are stored in the two files listed in the [README](README.md#your-data). Nothing is saved unless you create a marker or a note, except this: if you close the window with unsaved text in a note, the text is saved rather than lost.

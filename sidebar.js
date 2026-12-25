@@ -7,10 +7,11 @@
  * never reach this page.
  */
 (function () {
-  const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf } = window.MarginAndMarksCommon;
+  const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf, notesToMarkdown } = window.MarginAndMarksCommon;
   const { createTranslator } = window.MarginAndMarksStrings;
 
   const CONFIRMATION_MS = 4000;
+  const COPIED_MS = 2000;
   /** How close to a mark a click has to be, in pixels. */
   const MARK_REACH = 9;
   const $ = (id) => document.getElementById(id);
@@ -161,6 +162,7 @@
     const { notes } = state;
     $("count").textContent =
       notes.length === 0 ? t("list.none") : t(notes.length === 1 ? "list.one" : "list.many", { count: notes.length });
+    $("copy").hidden = notes.length === 0;
     $("notes").classList.toggle("long-times", notes.some((note) => note.seconds >= 3600));
     $("notes").replaceChildren(...notes.map(drawNote));
     [...$("notes").children].forEach(clampDescription);
@@ -305,11 +307,39 @@
     $("title").focus();
   });
 
+  /* ---------- Copying ---------- */
+
+  /** Puts text on the clipboard. The clipboard is never read. */
+  function copyText(text) {
+    const source = document.createElement("textarea");
+    source.className = "copy-source";
+    source.value = text;
+    document.body.append(source);
+    source.select();
+    const copied = document.execCommand("copy");
+    source.remove();
+    return copied;
+  }
+
+  function copyNotes() {
+    const labels = { marker: t("list.marker"), category: categoryName };
+    const copied = copyText(notesToMarkdown(state.name, state.notes, labels));
+    const result = t(copied ? "list.copied" : "list.copy-failed");
+    $("copy").focus();
+    $("copy").textContent = result;
+    $("copy-status").textContent = result;
+    setTimeout(() => {
+      $("copy").textContent = t("list.copy");
+      $("copy-status").textContent = "";
+    }, COPIED_MS);
+  }
+
   /* ---------- Buttons and list ---------- */
 
   $("add-marker").addEventListener("click", () => send("marker"));
   $("add-note").addEventListener("click", () => send("note"));
   $("undo").addEventListener("click", () => send("undo"));
+  $("copy").addEventListener("click", copyNotes);
   $("dismiss").addEventListener("click", () => send("dismiss", state.notice && state.notice.id));
   $("restore").addEventListener("click", () => send("repair", "restore"));
   $("fresh").addEventListener("click", () => send("repair", "fresh"));

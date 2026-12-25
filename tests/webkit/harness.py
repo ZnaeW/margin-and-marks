@@ -157,6 +157,10 @@ class Panel:
         self.wait(lambda: box)
         box["surface"].write_to_png(str(path))
 
+    @staticmethod
+    def clipboard():
+        return Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+
     def close(self):
         self.window.destroy()
         self.spin()

@@ -18,7 +18,8 @@ test("nothing in the package can reach the network, run programs or build code f
     /https?:\/\//i, /\bfetch\b/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /sendBeacon/, /\biina\.(http|ws)\b/,
     /\b(http|ws|global|standaloneWindow|playlist|subtitle)\b\s*[,}].*=\s*iina\b/, /\.exec\(/, /\bexec\s*\(/,
     /\beval\s*\(/, /new Function/, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, /\bimport\s*\(/,
-    /utils\.(open|ask|prompt|chooseFile|keychain)/, /mpv\.(set|command)\b/, /setClickable/, /core\.open\b/, /core\.(getHistory|getRecentDocuments)/,
+    /utils\.(open|ask|prompt|chooseFile|keychain)/, /mpv\.(set|command)\b/, /setClickable/,
+    /clipboardData|navigator\.clipboard|["']paste["']/, /core\.open\b/, /core\.(getHistory|getRecentDocuments)/,
   ];
   CODE.forEach((file) => forbidden.forEach((pattern) =>
     assert.doesNotMatch(read(file), pattern, `${file} matches ${pattern}`)));

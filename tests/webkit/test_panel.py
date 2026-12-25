@@ -204,6 +204,20 @@ class PanelTest(unittest.TestCase):
         panel.settle()
         self.assertEqual(self.titles(panel), ["Underhook"])
 
+    def test_copy_notes(self):
+        panel = self.start([(10, "A `quoted` title", "first\nsecond", "detail"), (20, "", "", "")])
+        self.click(panel, "#copy")
+        self.assertEqual(panel.clipboard(),
+                         "# Half Guard - Volume 2.mp4\n\n- **00:10** A `quoted` title (Detail)\n  first\n  second\n- **00:20** Marker\n")
+        self.assertEqual(self.text(panel, "#copy"), "Copied")
+        self.assertEqual(panel.eval("document.activeElement.id"), "copy")
+        self.assertEqual(panel.eval("document.querySelectorAll('.copy-source').length"), 0)
+        panel.settle(2.2)
+        self.assertEqual(self.text(panel, "#copy"), "Copy notes")
+        self.click(panel, ".note .delete")
+        self.click(panel, ".note .delete")
+        self.assertFalse(self.visible(panel, "#copy"))
+
     # Marks
 
     def test_timeline_in_the_panel(self):

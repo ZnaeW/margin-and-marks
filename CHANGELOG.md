@@ -2,7 +2,19 @@
 
 This project follows [Semantic Versioning](https://semver.org) and the format of [Keep a Changelog](https://keepachangelog.com).
 
-## [0.2.0] - Unreleased
+## [0.3.0] - Unreleased
+
+### Added
+
+- **Copy notes** puts all the notes of the open video on the clipboard as Markdown.
+
+### Changed
+
+- The project is now called Margin & Marks. Existing notes are kept.
+
+## [0.2.0] - 2026-12-25
+
+Tested privately and never released.
 
 ### Added
 
@@ -12,7 +24,6 @@ This project follows [Semantic Versioning](https://semver.org) and the format of
 
 ### Changed
 
-- The project is now called Margin & Marks. Existing notes are kept.
 - The plugin now asks for `video-overlay`, to draw over the video. It gives no access to files or the network.
 
 ## [0.1.0] - 2026-12-25

@@ -334,6 +334,28 @@ main {
   font-weight: 400;
 }
 
+#copy {
+  min-height: 0;
+  margin-left: auto;
+  padding: 2px 7px;
+  font-size: inherit;
+}
+
+.visually-hidden,
+.copy-source {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: pre;
+}
+
 .list-header .check {
   flex: none;
   gap: 5px;

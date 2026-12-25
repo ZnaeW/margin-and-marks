@@ -34,9 +34,9 @@ Checked against the source of IINA 1.5.2 (build 184), not run:
 
 Use a video you don't mind testing with. Record the versions of IINA and macOS.
 
-Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. The rows below still have to be checked one by one, with 0.2.0.
+Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. The rows below still have to be checked one by one, with 0.3.0.
 
-| # | Check | Expected | 0.2.0 |
+| # | Check | Expected | 0.3.0 |
 |---|---|---|---|
 | 1 | Install the package | IINA asks only for on-screen messages and drawing on videos | Pending |
 | 2 | Play a video and press <kbd>⌃M</kbd> with the panel closed | A message confirms the time and the video keeps playing | Pending |
@@ -62,5 +62,7 @@ Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. 
 | 22 | Click a mark on the panel's timeline | The video goes to that note, which is highlighted in the list | Pending |
 | 23 | Turn off **Show on video** and restart IINA | The marks are gone and stay gone | Pending |
 | 24 | Try full screen and each position of IINA's control bar | The marks stay at the bottom edge, below the controls | Pending |
+| 25 | Press **Copy notes** and paste in another app | All the notes of the video are there, in order | Pending |
+| 26 | Install 0.3.0 over an earlier version | IINA replaces it, shows the new name and keeps the notes | Pending |
 
 Number 3 deserves attention. A web page can choose which field is active, but only IINA can give the panel the keyboard. If it doesn't, the panel shows "Click a field to start typing".

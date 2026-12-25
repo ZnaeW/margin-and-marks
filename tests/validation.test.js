@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf } = require("../lib/common.js");
+const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf, notesToMarkdown } = require("../lib/common.js");
 const { cleanText, readFields, isStoredNote, isId } = require("../lib/validation.js");
 const { describeMedia } = require("../lib/media.js");
 const { STRINGS, createTranslator } = require("../lib/strings.js");
@@ -59,6 +59,24 @@ test("the note being passed is the last one reached a moment ago", () => {
 test("positions on the timeline stay inside it", () => {
   assert.deepEqual([[0, 100], [25, 100], [500, 100], [-5, 100]].map(([a, b]) => percentOf(a, b)), [0, 25, 100, 0]);
   [[1, 0], [1, null], [null, 10], [NaN, 10], [1, Infinity]].forEach(([a, b]) => assert.equal(percentOf(a, b), null));
+});
+
+test("notes can be taken elsewhere as Markdown", () => {
+  const labels = { marker: "Marker", category: (id) => id.toUpperCase() };
+  assert.equal(notesToMarkdown("Half Guard.mp4", [
+    { seconds: 261.9, title: "Entry", description: "", category: "detail" },
+    { seconds: 832, title: "Elbow 🥋", description: "Keep it in\nthen move", category: "" },
+    { seconds: 3861, title: "", description: "", category: "" },
+  ], labels), [
+    "# Half Guard.mp4",
+    "",
+    "- **04:21** Entry (DETAIL)",
+    "- **13:52** Elbow 🥋",
+    "  Keep it in",
+    "  then move",
+    "- **1:04:21** Marker",
+    "",
+  ].join("\n"));
 });
 
 test("a video is identified by its whole path", () => {

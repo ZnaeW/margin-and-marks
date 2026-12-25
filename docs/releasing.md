@@ -14,7 +14,7 @@
 1. Update `version` in `Info.json` and add the date to its section in `CHANGELOG.md`.
 2. Run both test suites and the manual checks for what changed.
 3. Build with `sh scripts/package.sh`.
-4. Commit, then tag, for example `git tag -a v0.2.0 -m "Margin & Marks 0.2.0"`.
+4. Commit, then tag, for example `git tag -a v0.3.0 -m "Margin & Marks 0.3.0"`.
 5. Create a GitHub release from the tag. Attach the `.iinaplgz` file and its `.sha256`, and paste the changelog section.
 6. Install the released file in IINA and check that it opens.
 

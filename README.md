@@ -14,7 +14,7 @@ Margin & Marks adds a small panel to [IINA](https://iina.io), the media player f
 
 *The panel, and what is drawn over the video, as rendered by the test suite in WebKit, the engine IINA uses for plugin pages.*
 
-> **Status: 0.2.0, early preview.** There is no packaged release yet. The automated tests pass, and the checks that need the real app are listed in [docs/testing.md](docs/testing.md).
+> **Status: 0.3.0, early preview.** There is no packaged release yet. The automated tests pass, and the checks that need the real app are listed in [docs/testing.md](docs/testing.md).
 
 ## What it does
 
@@ -24,6 +24,7 @@ Margin & Marks adds a small panel to [IINA](https://iina.io), the media player f
 - **One click back.** Click a note, or its mark on the panel's timeline, to go to that exact moment.
 - **Playback as you left it.** The video resumes only if the plugin paused it, and only if you want it to.
 - **Notes stay with their video.** Two files with the same name in different folders have separate notes, and a note you are writing keeps its video even if the player moves on to the next one.
+- **Your notes are yours.** **Copy notes** puts all the notes of a video on the clipboard as Markdown, ready for Obsidian, Notion or an email.
 - **Works offline.** No accounts, no servers, no telemetry.
 
 ## Install
@@ -78,7 +79,7 @@ The files are **not encrypted**. They contain your text and the full path of eac
 
 ## Ideas for later
 
-Time ranges, A-B repeat, search and filters, exporting notes, custom tags, linking notes to a moved file, a library across videos, and translations. None of them will come at the cost of working offline with minimal permissions.
+Time ranges, A-B repeat, search and filters, custom tags, linking notes to a moved file, a library across videos, and translations. None of them will come at the cost of working offline with minimal permissions.
 
 ## Contributing
 
