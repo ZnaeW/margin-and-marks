@@ -303,3 +303,20 @@ test("data already set aside is kept when more is added, even if it can't be rea
   disk.open().repair("fresh");
   assert.deepEqual(JSON.parse(disk.disk.setAside).map((entry) => entry.data), ["{also broken", "{broken"]);
 });
+
+test("a backup of both files can be put back, and with only one of them the most recent wins", () => {
+  const disk = createDisk();
+  const storage = disk.open();
+  storage.add(draft({ title: "First" }));
+  const backup = Object.assign({}, disk.disk);
+  storage.add(draft({ title: "Second", timestampSeconds: 20 }));
+  const titles = () => disk.restart().notesFor("/v/a.mp4").map((note) => note.title);
+  const now = Object.assign({}, disk.disk);
+
+  Object.assign(disk.disk, backup);
+  assert.deepEqual(titles(), ["First"]);
+  Object.assign(disk.disk, now, { library: backup.library });
+  assert.deepEqual(titles(), ["First", "Second"]);
+  Object.assign(disk.disk, now, { copy: backup.copy });
+  assert.deepEqual(titles(), ["First", "Second"]);
+});
