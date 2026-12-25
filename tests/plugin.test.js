@@ -484,6 +484,110 @@ test("other pages loading don't confuse the marks", () => {
   assert.equal(readOverlay(app, player).visible, true);
 });
 
+test("going to another video and back doesn't make the pause ours again", () => {
+  const { player, panel } = start({ position: 100 });
+  player.press("Ctrl+n");
+  panel.type({ title: "Under" });
+  player.open("/Videos/Other.mp4", { paused: true });
+  player.open(HALF_GUARD, { paused: true });
+  assert.equal(panel.receive().editor.canResume, false);
+  panel.save({ title: "Underhook" });
+  assert.equal(player.paused, true);
+});
+
+test("editing another note doesn't replace text being written", () => {
+  const { player, panel } = start({ position: 10 });
+  player.press("Ctrl+m");
+  const [{ id }] = panel.receive().notes;
+  player.position = 50;
+  player.press("Ctrl+n");
+  panel.type({ title: "Half written" });
+  panel.send("edit", id);
+  assert.deepEqual([panel.state.editor.seconds, panel.state.editor.values.title], [50, "Half written"]);
+  assert.match(panel.state.notice.text, /open note first/);
+});
+
+test("deleting the note that is being edited closes the editor", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  const [{ id }] = panel.receive().notes;
+  panel.send("edit", id);
+  panel.send("delete", id);
+  assert.equal(panel.state.editor, null);
+  assert.equal(saved(app).length, 0);
+});
+
+test("an answer from an editor that was replaced is ignored", () => {
+  const { app, player, panel } = start({ position: 10 });
+  player.press("Ctrl+n");
+  const { token } = panel.receive().editor;
+  player.position = 50;
+  player.press("Ctrl+n");
+  panel.send("save", { token, title: "Old editor", description: "", category: "", resume: true });
+  assert.equal(app.disk.preferences, null);
+  assert.equal(panel.state.editor.seconds, 50);
+});
+
+test("closing the window leaves a note that was only opened as it was", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+n");
+  panel.save({ title: "Entry" });
+  const before = app.disk.preferences;
+  panel.send("edit", panel.state.notes[0].id);
+  player.closeWindow();
+  assert.equal(app.disk.preferences, before);
+});
+
+test("undo is only for the video that is open", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  panel.send("delete", panel.receive().notes[0].id);
+  player.open("/Videos/Other.mp4");
+  assert.equal(panel.receive().notice, null);
+  panel.send("undo");
+  assert.equal(saved(app).length, 0);
+});
+
+test("a video is not paused for a note that couldn't be saved", () => {
+  const { app, player, panel } = start();
+  app.memory.library = "{broken";
+  player.press("Ctrl+n");
+  assert.equal(player.paused, false);
+  assert.equal(panel.receive().editor, null);
+  assert.match(panel.state.notice.text, /problem below/);
+});
+
+test("the menu is not refreshed while a window closes", () => {
+  const { player } = start();
+  let refreshes = 0;
+  player.iina.menu.forceUpdate = () => { refreshes += 1; };
+  player.closeWindow();
+  assert.equal(refreshes, 0);
+  player.open(HALF_GUARD);
+  assert.equal(refreshes, 1);
+});
+
+test("an unexpected failure is shown and logged, and changes nothing", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  const before = app.disk.preferences;
+  player.iina.core.seekTo = () => { throw new TypeError("simulated"); };
+  panel.send("jump", panel.receive().notes[0].id);
+  assert.match(panel.state.notice.text, /nothing was changed/);
+  assert.ok(app.log.includes("Unexpected TypeError: simulated"));
+  assert.equal(app.disk.preferences, before);
+});
+
+test("notes reach the disk before the plugin is updated, and the update finds them", () => {
+  const { app, player } = start({ position: 12 });
+  player.press("Ctrl+m");
+  // Installing a package drops the running plugin without any event. The new one starts from the disk.
+  app.launch();
+  const updated = app.openPlayer({ windowLoaded: true, media: HALF_GUARD });
+  assert.equal(connectPanel(updated).state.notes.length, 1);
+  assert.equal(saved(app)[0].timestampSeconds, 12);
+});
+
 test("a full session logs no unexpected errors", () => {
   const { app, player, panel } = start();
   player.press("Ctrl+m");
