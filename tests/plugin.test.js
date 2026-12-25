@@ -306,7 +306,7 @@ test("malformed panel messages change nothing", () => {
   const { app, player, panel } = start();
   player.press("Ctrl+m");
   const before = app.disk.preferences;
-  const names = ["ready", "visible", "edit", "typing", "save", "cancel", "delete", "undo", "jump", "dismiss", "repair", "show-on-video", "step", "mark-earlier", "unknown"];
+  const names = ["ready", "visible", "edit", "typing", "save", "cancel", "delete", "undo", "jump", "dismiss", "repair", "show-on-video", "step", "mark-earlier", "go", "library", "library-video", "bring", "decline", "unknown"];
   const bodies = [undefined, "null", "5", "true", '"%"', '"text"', "[]", '{"token":1}', '{"__proto__":{"x":1}}'];
   names.forEach((name) => bodies.forEach((body) => player.fromPanel(name, body)));
   names.forEach((name) => [null, [], {}, "../../etc", 1e999, { token: 99, title: "x", description: "", category: "" }]
@@ -686,6 +686,202 @@ test("notes can be placed a few seconds before the key press, and the choice is 
   const reopened = app.openPlayer();
   reopened.open(HALF_GUARD);
   assert.equal(connectPanel(reopened).state.markEarlier, 3);
+});
+
+test("tags are saved, edited and written the way they were the first time", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+n");
+  panel.save({ title: "One", tags: "Half Guard, #sweep" });
+  player.press("Ctrl+n");
+  panel.save({ title: "Two", tags: "half guard, SWEEP, new" });
+  assert.deepEqual(saved(app).map((note) => note.tags), [["Half Guard", "sweep"], ["Half Guard", "sweep", "new"]]);
+  assert.deepEqual(panel.state.tags, ["Half Guard", "sweep", "new"]);
+  panel.send("edit", saved(app)[1].id);
+  assert.equal(panel.state.editor.values.tags, "Half Guard, sweep, new");
+  panel.save({ tags: "NEW" });
+  assert.deepEqual(saved(app)[1].tags, ["NEW"], "the spelling of a tag can be changed where it is the only one");
+  player.press("Ctrl+n");
+  panel.type({ title: "Unsaved", tags: "a, b" });
+  player.closeWindow();
+  assert.deepEqual(saved(app)[2].tags, ["a", "b"], "text left in the editor keeps its tags too");
+});
+
+test("too many tags are refused without losing the text", () => {
+  const { app, player, panel } = start();
+  const tags = "1,2,3,4,5,6,7,8,9,10,11";
+  player.press("Ctrl+n");
+  panel.type({ title: "x", tags: "a" });
+  panel.type({ title: "xy", tags });
+  panel.save({ title: "xy", tags });
+  assert.match(panel.state.notice.text, /up to 10 tags/);
+  assert.equal(app.disk.preferences, null);
+  player.closeWindow();
+  assert.deepEqual(saved(app).map((note) => [note.title, note.tags]), [["xy", ["a"]]]);
+});
+
+const OTHER = "/Videos/Volume 1/Passing.mp4";
+
+/** Two videos with one note each. The one that is open is HALF_GUARD. */
+function startWithTwo() {
+  const context = start({ position: 40 });
+  context.player.press("Ctrl+m");
+  context.player.open(OTHER, { position: 70 });
+  context.player.press("Ctrl+m");
+  context.player.open(HALF_GUARD);
+  context.otherId = saved(context.app)[1].id;
+  context.panel.receive();
+  return context;
+}
+
+test("the library lists every video and opens the notes of one at a time", () => {
+  const { player, panel, otherId } = startWithTwo();
+  assert.equal(panel.state.library, null, "it is only worked out while it is in view");
+  panel.send("library", { text: "", filter: "" });
+  assert.deepEqual(panel.state.library.videos.map((video) => [video.name, video.folder, video.current, video.notes.length]),
+    [["Passing.mp4", "Volume 1", false, 0], ["Half Guard.mp4", "Volume 1", true, 0]]);
+  panel.send("library-video", otherId);
+  assert.deepEqual(panel.state.library.videos.map((video) => video.notes.length), [1, 0]);
+  panel.send("library-video", otherId);
+  assert.deepEqual(panel.state.library.videos.map((video) => video.notes.length), [0, 0]);
+  panel.send("library", { text: "passing", filter: "" });
+  assert.deepEqual(panel.state.library.videos.map((video) => video.name), ["Passing.mp4"]);
+  player.open("https://example.test/live");
+  assert.equal(panel.receive().library.videos.length, 1, "it works with a stream open too");
+  panel.send("ready");
+  assert.equal(panel.state.library, null, "a panel that loads again starts with the open video");
+  panel.send("library", { text: "", filter: "" });
+  panel.send("library", null);
+  assert.equal(panel.state.library, null);
+});
+
+test("a note of another video in the playlist opens it at that moment", () => {
+  const { player, panel, otherId } = startWithTwo();
+  player.playlist = ["https://example.test/a.mp4", HALF_GUARD, OTHER];
+  player.osd.length = 0;
+  panel.send("go", otherId);
+  assert.equal(player.media.path, OTHER);
+  assert.deepEqual(player.seeks, [70]);
+  assert.deepEqual(player.osd, ["1 of 1: 01:10 Marker"]);
+  assert.equal(panel.state.notice, null);
+  player.open(OTHER);
+  assert.equal(player.seeks.length, 1, "only once");
+});
+
+test("a note of a video that isn't in the playlist waits for it, in any window", () => {
+  const { app, player, panel, otherId } = startWithTwo();
+  panel.send("go", otherId);
+  assert.equal(player.media.path, HALF_GUARD);
+  assert.equal(panel.state.notice.text, "Open Passing.mp4, in Volume 1, and it will go to 01:10.");
+  player.open("/Videos/Another.mp4");
+  assert.deepEqual(player.seeks, [], "other videos are left alone");
+  const second = app.openPlayer();
+  second.open(OTHER);
+  assert.deepEqual(second.seeks, [70]);
+  player.open(OTHER);
+  assert.deepEqual(player.seeks, []);
+});
+
+test("a note stops waiting after a while, or if it is deleted", () => {
+  const { app, player, panel, otherId } = startWithTwo();
+  panel.send("go", otherId);
+  const [id] = app.memory.goTo.split(" ");
+  app.memory.goTo = `${id} ${Date.now() - 11 * 60 * 1000}`;
+  player.open(OTHER);
+  assert.deepEqual([player.seeks, app.memory.goTo], [[], ""]);
+  player.open(HALF_GUARD);
+  panel.send("go", otherId);
+  panel.send("delete", otherId);
+  player.open(OTHER);
+  assert.deepEqual([player.seeks, app.memory.goTo], [[], ""]);
+});
+
+test("the library goes straight to a note of the open video", () => {
+  const { app, player, panel } = startWithTwo();
+  panel.send("go", saved(app)[0].id);
+  assert.deepEqual(player.seeks, [40]);
+  assert.equal(app.memory.goTo, undefined);
+});
+
+test("notes follow a file that was moved, when the user says so, and can go back", () => {
+  const { app, player, panel } = start({ size: 9000 });
+  player.press("Ctrl+m");
+  player.position = 500;
+  player.press("Ctrl+m");
+  player.open("/Archive/hg.mp4", { size: 9000 });
+  const { moved } = panel.receive();
+  assert.deepEqual([moved.name, moved.folder, moved.count, moved.sure], ["Half Guard.mp4", "Volume 1", 2, true]);
+  assert.equal(panel.state.notes.length, 0, "nothing moves by itself");
+  panel.send("bring", moved.id);
+  assert.equal(panel.state.notes.length, 2);
+  assert.equal(panel.state.moved, null);
+  assert.equal(panel.state.notice.canUndo, true);
+  panel.send("undo");
+  assert.deepEqual([panel.state.notes.length, panel.state.moved.count], [0, 2]);
+  panel.send("decline", moved.id);
+  assert.equal(panel.state.moved, null);
+  app.quit();
+  const reopened = app.openPlayer();
+  reopened.open("/Archive/hg.mp4", { size: 9000 });
+  assert.equal(connectPanel(reopened).state.moved, null, "the answer is remembered");
+});
+
+test("another video with the same name never gets offered the notes", () => {
+  const { player, panel } = start({ size: 9000 });
+  player.press("Ctrl+m");
+  player.open("/Videos/Volume 2/Half Guard.mp4", { size: 9001 });
+  assert.equal(panel.receive().moved, null);
+  player.open("/Videos/Volume 2/Half Guard.mp4", { size: 9000, duration: 1200 });
+  assert.equal(panel.receive().moved, null);
+});
+
+test("notes from earlier versions learn what their video looks like when it is opened", () => {
+  const { app, player, panel } = start({ size: 0, duration: null });
+  player.position = 10;
+  player.press("Ctrl+m");
+  const facts = () => JSON.parse(app.memory.library).videos[HALF_GUARD];
+  assert.deepEqual(facts(), {});
+  player.open("/Moved/Half Guard.mp4", { size: 9000 });
+  assert.equal(panel.receive().moved.sure, false, "only the name is known");
+  player.open(HALF_GUARD, { size: 9000 });
+  assert.deepEqual(facts(), { size: 9000, duration: 3300 });
+  player.open("/Moved/Other name.mp4", { size: 9000 });
+  assert.equal(panel.receive().moved.sure, true);
+});
+
+test("the notes of any video can be moved to the open one by hand", () => {
+  const { app, player, panel, otherId } = startWithTwo();
+  player.press("Ctrl+n");
+  panel.type({ title: "Half written" });
+  panel.send("bring", otherId);
+  assert.match(panel.state.notice.text, /open note first/, "text being written goes first");
+  panel.send("cancel", { token: panel.state.editor.token, resume: false });
+  panel.send("bring", otherId);
+  assert.equal(panel.state.notes.length, 2);
+  assert.equal(saved(app).every((note) => note.mediaKey === HALF_GUARD), true);
+  player.open("https://example.test/live");
+  panel.send("bring", otherId);
+  assert.equal(saved(app).every((note) => note.mediaKey === HALF_GUARD), true, "a stream can't have notes");
+});
+
+test("the panel never gets a path, not even in the library or about a moved file", () => {
+  const { player, panel } = start({ size: 9000 });
+  player.press("Ctrl+m");
+  player.open("/Archive/Private/hg.mp4", { size: 9000 });
+  panel.send("library", { text: "", filter: "" });
+  const [{ id }] = panel.state.library.videos;
+  panel.send("library-video", id);
+  const sent = JSON.stringify(panel.state);
+  ["/Videos", "/Archive", "Volume 1/"].forEach((part) => assert.ok(!sent.includes(part), part));
+});
+
+test("opening a video writes nothing unless its notes learn something", () => {
+  const { app, player } = start({ size: 9000 });
+  assert.equal(app.disk.preferences, null);
+  player.press("Ctrl+m");
+  const before = app.disk.preferences;
+  player.open("/Videos/Other.mp4", { size: 1 });
+  player.open(HALF_GUARD, { size: 9000 });
+  assert.equal(app.disk.preferences, before);
 });
 
 test("a full session logs no unexpected errors", () => {

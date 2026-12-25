@@ -15,6 +15,7 @@
     "setAside": "",
     "resumeAfterNote": true,
     "markEarlier": 0,
-    "showOnVideo": true
+    "showOnVideo": true,
+    "goTo": ""
   }
 }

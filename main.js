@@ -9,20 +9,24 @@
  * user did: every decision about which video and which moment a note belongs to
  * is made here.
  */
-const { core, mpv, event, menu, sidebar, overlay, preferences, input, file, utils } = iina;
+const { core, mpv, event, menu, sidebar, overlay, preferences, input, file, utils, playlist } = iina;
 
-const { MARK_EARLIER, encodeMessage, decodeMessage, formatTime, neighbourNote } = require("./lib/common.js");
+const { MARK_EARLIER, encodeMessage, decodeMessage, formatTime, neighbourNote, foldText } = require("./lib/common.js");
 const { createTranslator } = require("./lib/strings.js");
 const { describeMedia } = require("./lib/media.js");
-const { isObject, isId, readFields } = require("./lib/validation.js");
+const { toDraw, viewLibrary, findMoved, folderOf } = require("./lib/library.js");
+const { isObject, isId, storedTags, readFields, readQuery } = require("./lib/validation.js");
 const { createStorage, StorageError } = require("./lib/storage.js");
 
 const SHORTCUTS = { marker: "Ctrl+m", note: "Ctrl+n", previous: "Ctrl+j", next: "Ctrl+k", panel: "Ctrl+Shift+n" };
 const SHORTCUT_LABELS = { marker: "⌃M", note: "⌃N", previous: "⌃J", next: "⌃K", panel: "⌃⇧N" };
 const POSITION_INTERVAL_MS = 500;
+const TAGS_SENT = 100;
 /** For this long after going to a note, "previous" means the one before it. */
 const AT_NOTE_SECONDS = 3;
 const OSD_TITLE_LENGTH = 60;
+/** How long a note chosen in the library waits for its video to be opened. */
+const WAIT_FOR_VIDEO_MS = 10 * 60 * 1000;
 
 const languages = utils.preferredLocalizations();
 const t = createTranslator(languages);
@@ -39,11 +43,16 @@ let menuAvailable = null;
 let closing = false;
 let musicMode = false;
 let mediaKey = null;
+/** Goes up with each change of video, so that the panel notices one with the same name. */
+let mediaCount = 0;
 
 /** The open editor, or null. Its video and time are fixed when it opens. */
 let editor = null;
 let editorCount = 0;
-let lastDeleted = null;
+/** Takes back the last change that offers it, or null. */
+let undoChange = null;
+/** What the panel is looking for in all the videos: { text, filter, openKey }, or null. */
+let library = null;
 let notice = null;
 let noticeCount = 0;
 /** The note last gone to: { id, seconds, landed }. Seeking takes a moment, so it starts as not landed. */
@@ -76,6 +85,22 @@ function captureMoment() {
   return { reason: "loading" };
 }
 
+/** What makes the open file recognizable if it is moved or renamed. */
+function videoFacts() {
+  return { size: mpv.getNumber("file-size"), duration: readNumber("duration") };
+}
+
+/** Nobody asked for this write, so if it fails the notes go on as they are. */
+function rememberVideo() {
+  const { key } = currentMedia();
+  if (!key || storage.status().problem) return;
+  try {
+    storage.describeVideo(key, videoFacts());
+  } catch (error) {
+    if (!(error instanceof StorageError)) throw error;
+  }
+}
+
 function markEarlier() {
   const seconds = preferences.get("markEarlier");
   return MARK_EARLIER.includes(seconds) ? seconds : 0;
@@ -106,16 +131,27 @@ function editorState(media) {
   };
 }
 
-/** The notes of a video, reduced to what the pages draw. File paths stay out. */
 function notesToDraw(media) {
   if (!media.key) return [];
-  return storage.notesFor(media.key).map((note) => ({
-    id: note.id,
-    seconds: note.timestampSeconds,
-    title: note.title,
-    description: note.description,
-    category: note.category,
-  }));
+  return storage.notesFor(media.key).map(toDraw);
+}
+
+/** Notes saved under another path that may belong to the open video. */
+function movedState(media) {
+  if (!media.key) return null;
+  const { groups, facts } = storage.overview();
+  const found = findMoved(groups, facts, Object.assign({ key: media.key }, videoFacts()));
+  if (!found) return null;
+  const { group, sure } = found;
+  return { id: group.notes[0].id, name: group.name, folder: folderOf(group.key), count: group.notes.length, sure };
+}
+
+function categoryName(id) {
+  return id ? t(`category.${id}`) : "";
+}
+
+function libraryState(media) {
+  return library && viewLibrary(storage.overview().groups, library, media.key, categoryName);
 }
 
 /** mpv has no value for these while nothing is loaded. */
@@ -130,15 +166,21 @@ function sendState(focusEditor) {
   updateOverlay(notes);
   if (!panelReady) return;
   const status = storage.status();
+  const { tags, total } = storage.overview();
   sidebar.postMessage(
     "state",
     encodeMessage({
       languages,
+      mediaCount,
       name: media.name || null,
       reason: media.reason || null,
       seconds: readNumber("time-pos"),
       duration: readNumber("duration"),
       notes,
+      total,
+      tags: tags.slice(0, TAGS_SENT),
+      moved: movedState(media),
+      library: libraryState(media),
       showOnVideo: preferences.get("showOnVideo") !== false,
       markEarlier: markEarlier(),
       editor: editorState(media),
@@ -235,13 +277,11 @@ function requireUnlocked() {
 function addMarker(fromPanel) {
   const moment = captureMoment();
   if (moment.reason) return report(`reason.${moment.reason}`);
-  const note = storage.add({
-    mediaKey: moment.media.key,
-    timestampSeconds: moment.seconds,
-    title: "",
-    description: "",
-    category: "",
-  });
+  const blank = { title: "", description: "", category: "", tags: [] };
+  const note = storage.add(
+    Object.assign({ mediaKey: moment.media.key, timestampSeconds: moment.seconds }, blank),
+    videoFacts()
+  );
   latestId = note.id;
   const time = formatTime(moment.seconds);
   setNotice("info", "notice.marker", { time });
@@ -252,7 +292,7 @@ function addMarker(fromPanel) {
 function openEditor(fields) {
   editorCount += 1;
   editor = Object.assign(
-    { token: editorCount, noteId: null, values: { title: "", description: "", category: "" }, pausedByPlugin: false },
+    { token: editorCount, noteId: null, values: { title: "", description: "", category: "", tags: "" }, pausedByPlugin: false },
     fields
   );
 }
@@ -285,17 +325,21 @@ function addNoteAndPause() {
 function editNote(id) {
   requireUnlocked();
   if (editorIsBusy()) return;
-  const note = isId(id) ? storage.get(id) : undefined;
-  if (!note) throw new StorageError("not-found");
+  const note = requireNote(id);
   closeEditor(true);
   openEditor({
     noteId: note.id,
     media: { key: note.mediaKey, name: describeMedia(note.mediaKey).name },
     seconds: note.timestampSeconds,
-    values: { title: note.title, description: note.description, category: note.category },
+    values: fieldValues(Object.assign({}, note, { tags: storedTags(note) })),
   });
   notice = null;
   sendState(true);
+}
+
+/** Saved fields as the editor shows them, with the tags in one line. */
+function fieldValues({ title, description, category, tags }) {
+  return { title, description, category, tags: tags.join(", ") };
 }
 
 /** Closes the editor and plays again only if it was this plugin that paused. */
@@ -306,11 +350,16 @@ function closeEditor(resume) {
   if (shouldResume) core.resume();
 }
 
-function storeEditor(fields) {
+function storeEditor(typed) {
+  // "Sweep" and "sweep" are one tag: the spelling that other notes use stays.
+  const known = storage.tagsWithout(editor.noteId);
+  const tags = typed.tags.map((tag) => known.find((other) => foldText(other) === foldText(tag)) || tag);
+  const fields = Object.assign({}, typed, { tags });
   if (editor.noteId !== null && storage.get(editor.noteId)) return storage.update(editor.noteId, fields);
   // A new note, or one deleted in another window while it was being edited here.
   return storage.add(
-    Object.assign({ mediaKey: editor.media.key, timestampSeconds: editor.seconds }, fields)
+    Object.assign({ mediaKey: editor.media.key, timestampSeconds: editor.seconds }, fields),
+    editor.media.key === currentMedia().key ? videoFacts() : null
   );
 }
 
@@ -320,9 +369,11 @@ function isCurrentEditor(payload) {
 
 function rememberTyping(payload) {
   if (!isCurrentEditor(payload)) return;
-  const { fields } = readFields(payload);
-  if (!fields) return;
-  editor.values = { title: payload.title, description: payload.description, category: payload.category };
+  let typed = payload;
+  // Tags that can't be saved yet must not keep the text from being remembered.
+  if (readFields(typed).error) typed = Object.assign({}, payload, { tags: editor.values.tags });
+  if (readFields(typed).error) return;
+  editor.values = { title: typed.title, description: typed.description, category: typed.category, tags: typed.tags };
   editor.typed = payload.typed === true;
 }
 
@@ -330,7 +381,7 @@ function saveEditor(payload) {
   if (!isCurrentEditor(payload)) return sendState();
   const { fields, error } = readFields(payload);
   if (error) return report(`error.${error}`);
-  editor.values = fields;
+  editor.values = fieldValues(fields);
   latestId = storeEditor(fields).id;
   if (editor.pausedByPlugin && typeof payload.resume === "boolean") remember("resumeAfterNote", payload.resume);
   setNotice("info", "notice.saved");
@@ -354,24 +405,25 @@ function remember(key, value) {
 
 function deleteNote(id) {
   if (!isId(id)) throw new StorageError("not-found");
-  lastDeleted = storage.remove(id);
+  const note = storage.remove(id);
+  undoChange = () => {
+    storage.putBack(note);
+    latestId = note.id;
+    setNotice("info", "notice.restored");
+  };
   if (editor && editor.noteId === id) closeEditor(false);
   setNotice("info", "notice.deleted", null, { canUndo: true });
   sendState();
 }
 
-function undoDelete() {
-  if (!lastDeleted) return sendState();
-  storage.putBack(lastDeleted);
-  latestId = lastDeleted.id;
-  lastDeleted = null;
-  setNotice("info", "notice.restored");
+function undo() {
+  if (undoChange) undoChange();
+  undoChange = null;
   sendState();
 }
 
 function jumpTo(id) {
-  const note = isId(id) ? storage.get(id) : undefined;
-  if (!note) throw new StorageError("not-found");
+  const note = requireNote(id);
   if (note.mediaKey !== currentMedia().key) throw new StorageError("other-video");
   goTo(note.id, note.timestampSeconds);
 }
@@ -398,9 +450,92 @@ function stepNote(step) {
   const note = neighbourNote(notes, seconds, step, atId);
   if (!note) return core.osd(t(step < 0 ? "osd.no-previous" : "osd.no-next"));
   goTo(note.id, note.seconds);
+  announce(note, notes);
+}
+
+function announce(note, notes) {
   const letters = [...(note.title || t("list.marker"))];
   const title = letters.length > OSD_TITLE_LENGTH ? `${letters.slice(0, OSD_TITLE_LENGTH).join("")}…` : letters.join("");
-  core.osd(t("osd.note", { index: notes.indexOf(note) + 1, count: notes.length, time: formatTime(note.seconds), title }));
+  core.osd(t("osd.note", { index: notes.findIndex(({ id }) => id === note.id) + 1, count: notes.length, time: formatTime(note.seconds), title }));
+}
+
+/* ---------- All the videos ---------- */
+
+/** The saved note with an id that came from the panel. */
+function requireNote(id) {
+  const note = isId(id) ? storage.get(id) : undefined;
+  if (!note) throw new StorageError("not-found");
+  return note;
+}
+
+/**
+ * Goes to a note of any video. Plugins can't open a file without access to all of
+ * them, but they can play what is already in the playlist, where IINA puts the other
+ * videos of the folder. For the rest, the note waits until the user opens its video.
+ */
+function goToAny(id) {
+  const note = requireNote(id);
+  if (note.mediaKey === currentMedia().key) return jumpTo(id);
+  // Shared by every window, because the video may open in another one.
+  preferences.set("goTo", `${note.id} ${Date.now()}`);
+  const index = playlist.list().findIndex((item) => describeMedia(item.filename).key === note.mediaKey);
+  if (index >= 0) return playlist.play(index);
+  const { name } = describeMedia(note.mediaKey);
+  setNotice("info", "notice.open-video", { name, folder: folderOf(note.mediaKey), time: formatTime(note.timestampSeconds) }, { stays: true });
+  sendState();
+}
+
+/** Once a video has loaded, goes to the note that was waiting for it, if any. */
+function goToWaiting() {
+  const [id, since] = String(preferences.get("goTo") || "").split(" ");
+  if (!id) return;
+  const waited = Date.now() - Number(since);
+  const note = isId(id) ? storage.get(id) : undefined;
+  const expired = !note || !(waited >= 0 && waited < WAIT_FOR_VIDEO_MS);
+  if (!expired && note.mediaKey !== currentMedia().key) return;
+  preferences.set("goTo", "");
+  if (expired) return;
+  goTo(note.id, note.timestampSeconds);
+  announce(toDraw(note), notesToDraw(currentMedia()));
+}
+
+function showLibrary(payload) {
+  const query = readQuery(payload);
+  library = query && Object.assign({ openKey: library ? library.openKey : null }, query);
+  sendState();
+}
+
+/** Shows or hides the notes of one video in the list of videos. */
+function toggleVideo(id) {
+  const { mediaKey: key } = requireNote(id);
+  if (library) library.openKey = library.openKey === key ? null : key;
+  sendState();
+}
+
+/** Gives the notes of another video to the open one: the user says it is the same, somewhere else. */
+function bringNotes(id) {
+  const media = currentMedia();
+  if (media.reason) return report(`reason.${media.reason}`);
+  const from = requireNote(id).mediaKey;
+  if (from === media.key) return sendState();
+  if (editorIsBusy()) return;
+  closeEditor(false);
+  const moved = storage.moveNotes(from, media.key);
+  rememberVideo();
+  if (library && library.openKey === from) library.openKey = media.key;
+  undoChange = () => {
+    storage.undoMove(moved);
+    setNotice("info", "notice.moved-back");
+  };
+  const count = moved.ids.length;
+  setNotice("info", `notice.moved-${count === 1 ? "one" : "many"}`, { count }, { canUndo: true });
+  sendState();
+}
+
+function declineNotes(id) {
+  const { key } = currentMedia();
+  if (key) storage.decline(requireNote(id).mediaKey, key);
+  sendState();
 }
 
 function togglePlayback() {
@@ -445,6 +580,7 @@ function loadPanel() {
   const on = (name, handler) => sidebar.onMessage(name, (text) => run(() => handler(decodeMessage(text))));
   on("ready", () => {
     panelReady = true;
+    library = null;
     sendState(Boolean(editor));
   });
   on("visible", (visible) => {
@@ -458,8 +594,13 @@ function loadPanel() {
   on("save", saveEditor);
   on("cancel", cancelEditor);
   on("delete", deleteNote);
-  on("undo", undoDelete);
+  on("undo", undo);
   on("jump", jumpTo);
+  on("go", goToAny);
+  on("library", showLibrary);
+  on("library-video", toggleVideo);
+  on("bring", bringNotes);
+  on("decline", declineNotes);
   on("step", (step) => {
     if (step === 1 || step === -1) stepNote(step);
   });
@@ -491,7 +632,8 @@ function refresh() {
   if (key !== mediaKey) {
     mediaKey = key;
     notice = null;
-    lastDeleted = null;
+    undoChange = null;
+    mediaCount += 1;
     latestId = null;
     reached = null;
     // The pause belonged to the previous video, so it is no longer ours to undo.
@@ -533,7 +675,11 @@ listen("iina.plugin-overlay-loaded", () => {
   updateOverlay(notesToDraw(currentMedia()));
 });
 listen("iina.file-started", onFileStarted);
-listen("iina.file-loaded", refresh);
+listen("iina.file-loaded", () => {
+  rememberVideo();
+  refresh();
+  goToWaiting();
+});
 listen("mpv.end-file", refresh);
 listen("mpv.playback-restart", () => {
   if (reached) reached.landed = true;

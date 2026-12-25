@@ -43,7 +43,7 @@ function createDisk(initial) {
   return api;
 }
 const draft = (extra) => Object.assign(
-  { mediaKey: "/v/a.mp4", timestampSeconds: 10, title: "Elbow", description: "", category: "detail" }, extra);
+  { mediaKey: "/v/a.mp4", timestampSeconds: 10, title: "Elbow", description: "", category: "detail", tags: [] }, extra);
 const fails = (code) => (error) => error instanceof StorageError && error.code === code;
 
 test("notes survive a restart", () => {
@@ -59,7 +59,7 @@ test("saved data is plain ASCII and follows the documented format", () => {
   const data = JSON.parse(disk.disk.library);
   assert.equal(data.schemaVersion, 1);
   assert.deepEqual(Object.keys(data.notes[0]), [
-    "id", "mediaKey", "timestampSeconds", "title", "description", "category", "createdAt", "updatedAt"]);
+    "id", "mediaKey", "timestampSeconds", "title", "description", "category", "tags", "createdAt", "updatedAt"]);
 });
 
 test("notes are listed by video and by time", () => {
@@ -74,7 +74,7 @@ test("notes can be edited, deleted and put back", () => {
   const disk = createDisk();
   const storage = disk.open();
   const note = storage.add(draft());
-  assert.equal(storage.update(note.id, { title: "New", description: "d", category: "" }).timestampSeconds, 10);
+  assert.equal(storage.update(note.id, { title: "New", description: "d", category: "", tags: ["x"] }).timestampSeconds, 10);
   const removed = storage.remove(note.id);
   assert.equal(disk.restart().notesFor("/v/a.mp4").length, 0);
   const reopened = disk.restart();
@@ -319,4 +319,64 @@ test("a backup of both files can be put back, and with only one of them the most
   assert.deepEqual(titles(), ["First", "Second"]);
   Object.assign(disk.disk, now, { copy: backup.copy });
   assert.deepEqual(titles(), ["First", "Second"]);
+});
+
+const FACTS = { size: 5000, duration: 600 };
+
+test("the size and duration of a video are kept with its notes, and leave with the last one", () => {
+  const disk = createDisk();
+  const storage = disk.open();
+  const note = storage.add(draft(), FACTS);
+  assert.deepEqual(disk.restart().overview().facts, { "/v/a.mp4": FACTS });
+  const before = disk.disk.library;
+  storage.describeVideo("/v/a.mp4", { size: 5000, duration: 600.04 });
+  storage.describeVideo("/v/a.mp4", { size: 0, duration: null });
+  storage.describeVideo("/v/without-notes.mp4", FACTS);
+  assert.equal(disk.disk.library, before, "nothing new, nothing written");
+  storage.describeVideo("/v/a.mp4", { size: 7000, duration: 700 });
+  assert.deepEqual(storage.overview().facts["/v/a.mp4"], { size: 7000, duration: 700 });
+  storage.remove(note.id);
+  assert.ok(!disk.disk.library.includes("/v/a.mp4"), "the path of a video without notes isn't kept");
+});
+
+test("all the notes of a video can be moved, and moved back, without touching others", () => {
+  const disk = createDisk();
+  const storage = disk.open();
+  [1, 2].forEach((timestampSeconds) => storage.add(draft({ timestampSeconds }), FACTS));
+  const own = storage.add(draft({ mediaKey: "/w/b.mp4", title: "Own" }));
+  const moved = storage.moveNotes("/v/a.mp4", "/w/b.mp4");
+  assert.equal(disk.restart().notesFor("/w/b.mp4").length, 3);
+  assert.equal(disk.restart().notesFor("/v/a.mp4").length, 0);
+  storage.undoMove(moved);
+  const after = disk.restart();
+  assert.deepEqual(after.notesFor("/w/b.mp4").map((note) => note.id), [own.id]);
+  assert.equal(after.notesFor("/v/a.mp4").length, 2);
+  assert.deepEqual(after.overview().facts["/v/a.mp4"], FACTS);
+  assert.throws(() => storage.moveNotes("/v/none.mp4", "/v/a.mp4"), fails("not-found"));
+});
+
+test("notes from before tags work, and older versions can still read the new ones", () => {
+  const disk = createDisk();
+  disk.open().add(draft({ tags: ["sweep"] }), FACTS);
+  const data = JSON.parse(disk.disk.library);
+  assert.equal(data.schemaVersion, 1, "0.3.0 refuses any other number");
+  delete data.notes[0].tags;
+  delete data.videos;
+  data.notes.push(Object.assign({}, data.notes[0], { id: "n2", tags: "not a list" }));
+  disk.disk.library = JSON.stringify(data);
+  const storage = disk.restart();
+  assert.deepEqual([storage.status().unreadable, storage.overview().total, storage.overview().tags], [0, 2, []]);
+  storage.update("n2", { title: "", description: "", category: "", tags: ["elbow"] });
+  assert.deepEqual(disk.restart().overview().tags, ["elbow"]);
+});
+
+test("damaged facts about a video are dropped and its notes are kept", () => {
+  const disk = createDisk();
+  disk.open().add(draft(), FACTS);
+  const data = JSON.parse(disk.disk.library);
+  data.videos = { "/v/a.mp4": { size: "big", duration: -1, notAt: [5, "/w/c.mp4"] }, "/v/b.mp4": 7 };
+  disk.disk.library = JSON.stringify(data);
+  const storage = disk.restart();
+  assert.deepEqual(storage.overview().facts, { "/v/a.mp4": { notAt: ["/w/c.mp4"] } });
+  assert.equal(storage.notesFor("/v/a.mp4").length, 1);
 });

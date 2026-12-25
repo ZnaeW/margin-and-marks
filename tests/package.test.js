@@ -18,7 +18,7 @@ test("the plugin only asks for permissions to draw, and for no domains", () => {
 test("nothing in the package can reach the network, run programs or build code from text", () => {
   const forbidden = [
     /https?:\/\//i, /\bfetch\b/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /sendBeacon/, /\biina\.(http|ws)\b/,
-    /\b(http|ws|global|standaloneWindow|playlist|subtitle)\b\s*[,}].*=\s*iina\b/, /\.exec\(/, /\bexec\s*\(/,
+    /\bplaylist\.(?!list\(|play\()/, /\b(http|ws|global|standaloneWindow|subtitle)\b\s*[,}].*=\s*iina\b/, /\.exec\(/, /\bexec\s*\(/,
     /\beval\s*\(/, /new Function/, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, /\bimport\s*\(/,
     /utils\.(open|ask|prompt|chooseFile|keychain)/, /mpv\.(set|command)\b/, /setClickable/,
     /clipboardData|navigator\.clipboard|["']paste["']/, /core\.open\b/, /core\.(getHistory|getRecentDocuments)/,

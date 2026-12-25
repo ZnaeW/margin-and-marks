@@ -80,6 +80,7 @@ function createFakeApp(sources, options) {
       menu: [],
       seeks: [],
       osd: [],
+      playlist: [],
     };
     const listeners = {};
     let panelListeners = {};
@@ -94,8 +95,8 @@ function createFakeApp(sources, options) {
       player.emit("mpv.pause.changed", value);
     };
 
-    player.open = (path, { duration = 3300, position = 0, paused = false } = {}) => {
-      player.media = { path, duration };
+    player.open = (path, { duration = 3300, position = 0, paused = false, size = 0 } = {}) => {
+      player.media = { path, duration, size };
       player.position = position;
       player.paused = paused;
       player.emit("iina.file-started");
@@ -120,6 +121,7 @@ function createFakeApp(sources, options) {
       path: () => (player.media ? player.media.path : null),
       "time-pos": () => (player.media ? player.position : null),
       duration: () => (player.media ? player.media.duration : null),
+      "file-size": () => (player.media && player.media.size ? player.media.size : null),
       pause: () => player.paused,
       filename: () => (player.media ? player.media.path.split("/").pop() : null),
     };
@@ -262,6 +264,15 @@ function createFakeApp(sources, options) {
           app.disk.trash.push(app.disk.data[dataPath(path)]);
           delete app.disk.data[path];
         },
+      },
+      // Playing what is already in the playlist needs no permission. Adding files does.
+      playlist: {
+        list: () => player.playlist.map((filename) => ({ filename, title: null, isPlaying: false, isCurrent: false })),
+        play: (index) => {
+          player.emit("mpv.end-file");
+          player.open(player.playlist[index]);
+        },
+        add: () => denied("file-system"),
       },
       http: { get: () => denied("network-request"), post: () => denied("network-request") },
       utils: { exec: () => undefined, preferredLocalizations: () => (playerOptions && playerOptions.languages) || ["en"] },

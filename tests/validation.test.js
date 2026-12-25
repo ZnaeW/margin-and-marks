@@ -5,7 +5,7 @@ const { cleanText, readFields, isStoredNote, isId } = require("../lib/validation
 const { describeMedia } = require("../lib/media.js");
 const { STRINGS, createTranslator } = require("../lib/strings.js");
 
-const fields = (extra) => Object.assign({ title: "", description: "", category: "" }, extra);
+const fields = (extra) => Object.assign({ title: "", description: "", category: "", tags: "" }, extra);
 
 test("text keeps meaning and loses what could damage storage", () => {
   assert.equal(cleanText("  a\r\nb\u0000\u0007\tc  "), "a\nb\tc");
@@ -64,13 +64,13 @@ test("positions on the timeline stay inside it", () => {
 test("notes can be taken elsewhere as Markdown", () => {
   const labels = { marker: "Marker", category: (id) => id.toUpperCase() };
   assert.equal(notesToMarkdown("Half Guard.mp4", [
-    { seconds: 261.9, title: "Entry", description: "", category: "detail" },
-    { seconds: 832, title: "Elbow 🥋", description: "Keep it in\nthen move", category: "" },
-    { seconds: 3861, title: "", description: "", category: "" },
+    { seconds: 261.9, title: "Entry", description: "", category: "detail", tags: ["arm drag", "ñ"] },
+    { seconds: 832, title: "Elbow 🥋", description: "Keep it in\nthen move", category: "", tags: [] },
+    { seconds: 3861, title: "", description: "", category: "", tags: [] },
   ], labels), [
     "# Half Guard.mp4",
     "",
-    "- **04:21** Entry (DETAIL)",
+    "- **04:21** Entry (DETAIL) #arm-drag #ñ",
     "- **13:52** Elbow 🥋  ",
     "  Keep it in  ",
     "  then move",
