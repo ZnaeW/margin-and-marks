@@ -1,0 +1,44 @@
+name: Release
+
+# Pushing a version tag prepares a draft. Nobody sees it until it is published by hand on GitHub.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  draft:
+    name: Prepare a draft release
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the version is ready
+        run: sh scripts/check-release.sh "$TAG"
+      - name: Build the package
+        run: sh scripts/package.sh dist
+      - name: Verify the checksum and the contents
+        working-directory: dist
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          unzip -l ./*.iinaplgz
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --draft --prerelease --verify-tag \
+            --title "Margin & Marks ${TAG#v} (Preview)" \
+            --notes-file "docs/releases/$TAG.md" \
+            dist/*.iinaplgz dist/SHA256SUMS.txt

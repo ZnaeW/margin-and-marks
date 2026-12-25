@@ -27,6 +27,7 @@ done
 
 # -X leaves out user and group ids, -D leaves out folder entries.
 new="$work/package.zip"
+# shellcheck disable=SC2086 # The list has to be split into names.
 (cd "$work" && TZ=UTC zip -q -X -D "$new" $FILES)
 cp "$new" "$package"
 
