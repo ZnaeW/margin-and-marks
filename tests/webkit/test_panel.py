@@ -7,7 +7,7 @@ import pathlib
 import sys
 import unittest
 
-from harness import App, Panel
+from harness import App, Overlay, Panel
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith("-") else None
@@ -203,6 +203,70 @@ class PanelTest(unittest.TestCase):
         self.app.run(f"p.open({json.dumps(VIDEO)})")
         panel.settle()
         self.assertEqual(self.titles(panel), ["Underhook"])
+
+    # Marks
+
+    def test_timeline_in_the_panel(self):
+        panel = self.start(SAMPLES, position=100)
+        self.app.run("p.emit('mpv.playback-restart')")
+        panel.settle()
+        lefts = panel.eval("[...document.querySelectorAll('.mark')].map((m) => parseFloat(m.style.left))")
+        self.assertEqual([round(x, 1) for x in lefts], [round(s[0] / 33, 1) for s in SAMPLES])
+        self.assertEqual(panel.eval("document.querySelectorAll('.current').length"), 0)
+        click = """(() => { const box = document.querySelectorAll('.mark')[%d].getBoundingClientRect();
+          timeline.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: box.left + box.width / 2 + %d })); })()"""
+        panel.eval(click % (2, 6))
+        self.app.run("p.emit('mpv.playback-restart')")
+        panel.settle()
+        self.assertEqual(self.app.get("p.seeks"), [1155])
+        self.assertEqual(panel.eval("document.querySelector('.note.current .title').textContent"), "Recover the guard")
+        self.assertEqual(panel.eval("document.querySelectorAll('.mark.current').length"), 1)
+        self.shot(panel, "timeline")
+        panel.eval(click % (2, 70))
+        panel.settle()
+        self.assertEqual(self.app.get("p.seeks.length"), 1, "a click away from the marks does nothing")
+
+    def test_marks_and_text_over_the_video(self):
+        for dark in (False, True):
+            self.app = App(ROOT)
+            panel = self.start(SAMPLES, position=100, height=400)
+            self.app.run("app.advance(50)")
+            overlay = Overlay(self.app, "p", width=960, height=540, dark=dark)
+            self.panels.append(overlay)
+            overlay.load()
+            self.app.run("p.emit('iina.plugin-overlay-loaded'); p.emit('mpv.playback-restart')")
+            overlay.settle()
+            self.assertEqual(sorted(uri.rsplit("/", 1)[1] for uri in overlay.requests),
+                             ["common.js", "overlay.css", "overlay.html", "overlay.js"])
+            self.assertEqual(overlay.eval("document.querySelectorAll('.mark').length"), 5)
+            self.assertFalse(self.visible(overlay, "#note"))
+            self.app.run("p.position = 1473; p.emit('mpv.playback-restart')")
+            overlay.settle()
+            self.assertTrue(self.visible(overlay, "#note"))
+            self.assertIn("underhook", self.text(overlay, "#title"))
+            self.assertEqual(overlay.eval("document.querySelectorAll('.mark.current').length"), 1)
+            self.assertEqual(overlay.eval("[...document.querySelectorAll('body *')].filter((n) => n.getClientRects().length && (n.getBoundingClientRect().right > innerWidth || n.getBoundingClientRect().bottom > innerHeight)).length"), 0)
+            self.shot(overlay, f"video-{'dark' if dark else 'bright'}")
+            self.app.run("p.position = 1480; p.emit('mpv.playback-restart')")
+            overlay.settle()
+            self.assertFalse(self.visible(overlay, "#note"), "it leaves by itself")
+            self.app.run("p.position = 2464; p.emit('mpv.playback-restart')")
+            overlay.settle()
+            self.assertFalse(self.visible(overlay, "#note"), "a marker has no text to show")
+            self.assertEqual(overlay.eval("document.querySelectorAll('.mark.current').length"), 1)
+
+    def test_hostile_text_over_the_video(self):
+        hostile = "<img src=x onerror='window.hacked=1'>`${window.hacked=1}`"
+        self.start([(10, hostile, hostile, "")], position=11)
+        self.app.run("app.advance(50)")
+        overlay = Overlay(self.app, "p", width=640, height=360)
+        self.panels.append(overlay)
+        overlay.load()
+        self.app.run("p.emit('iina.plugin-overlay-loaded')")
+        overlay.settle()
+        self.assertEqual(self.text(overlay, "#title"), hostile)
+        self.assertEqual(overlay.eval("document.images.length"), 0)
+        self.assertIsNone(overlay.eval("window.hacked"))
 
     # Keyboard
 

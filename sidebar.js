@@ -7,10 +7,12 @@
  * never reach this page.
  */
 (function () {
-  const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime } = window.VideoNotesCommon;
+  const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf } = window.VideoNotesCommon;
   const { createTranslator } = window.VideoNotesStrings;
 
   const CONFIRMATION_MS = 4000;
+  /** How close to a mark a click has to be, in pixels. */
+  const MARK_REACH = 9;
   const $ = (id) => document.getElementById(id);
   const send = (name, value) => iina.postMessage(name, encodeMessage(value));
 
@@ -44,8 +46,46 @@
     return t(`${key}-${count === 1 ? "one" : "many"}`, { count });
   }
 
+  /** Everything that moves with playback: the clock, the timeline and the note being passed. */
   function drawPosition(seconds) {
     $("position").textContent = seconds === null ? "" : formatTime(seconds);
+    $("played").style.width = `${percentOf(seconds, state.duration) || 0}%`;
+    const note = noteAt(state.notes, seconds);
+    const id = note ? note.id : "";
+    [...$("marks").children].forEach((mark) => mark.classList.toggle("current", mark.dataset.id === id));
+    let changed = null;
+    [...$("notes").children].forEach((row) => {
+      const isCurrent = row.dataset.id === id;
+      if (isCurrent && !row.classList.contains("current")) changed = row;
+      row.classList.toggle("current", isCurrent);
+      if (isCurrent) row.querySelector(".jump").setAttribute("aria-current", "true");
+      else row.querySelector(".jump").removeAttribute("aria-current");
+    });
+    // Follow along, unless the user is busy in the list.
+    if (changed && !$("list-area").matches(":hover, :focus-within")) changed.scrollIntoView({ block: "nearest" });
+  }
+
+  function drawTimeline() {
+    $("timeline").hidden = $("list-area").hidden || percentOf(0, state.duration) === null;
+    $("marks").replaceChildren(...state.notes.map((note) => {
+      const mark = document.createElement("div");
+      mark.className = "mark";
+      mark.dataset.id = note.id;
+      mark.title = `${formatTime(note.seconds)} ${note.title || t("list.marker")}`;
+      mark.style.left = `${percentOf(note.seconds, state.duration) || 0}%`;
+      return mark;
+    }));
+  }
+
+  /** Marks can be close together, so a click goes to the nearest one. */
+  function markNear(x) {
+    const near = [...$("marks").children]
+      .map((mark) => {
+        const box = mark.getBoundingClientRect();
+        return { id: mark.dataset.id, distance: Math.abs(box.left + box.width / 2 - x) };
+      })
+      .sort((a, b) => a.distance - b.distance)[0];
+    return near && near.distance <= MARK_REACH ? near.id : null;
   }
 
   function drawHeader() {
@@ -53,7 +93,6 @@
     $("name").textContent = state.name || document.title;
     $("name").title = state.name || "";
     $("position").title = t("actions.position");
-    drawPosition(state.seconds);
     $("add-marker").disabled = locked;
     $("add-note").disabled = locked;
     $("reason").textContent = state.reason ? t(`reason.${state.reason}`) : "";
@@ -104,6 +143,7 @@
 
   function drawNotes() {
     $("list-area").hidden = Boolean(state.reason || state.problem);
+    $("show-on-video").checked = state.showOnVideo;
     const current = JSON.stringify([state.notes, state.latestId]);
     if (current === shownNotes) return;
     const isNew = state.latestId && !shownNotes.includes(`"${state.latestId}"`);
@@ -274,6 +314,16 @@
   $("restore").addEventListener("click", () => send("repair", "restore"));
   $("fresh").addEventListener("click", () => send("repair", "fresh"));
 
+  $("show-on-video").addEventListener("change", (event) => send("show-on-video", event.target.checked));
+
+  $("timeline").addEventListener("mousemove", (event) => {
+    $("timeline").classList.toggle("on-mark", markNear(event.clientX) !== null);
+  });
+  $("timeline").addEventListener("click", (event) => {
+    const id = markNear(event.clientX);
+    if (id !== null) send("jump", id);
+  });
+
   $("notes").addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
@@ -332,9 +382,13 @@
     drawHeader();
     drawEditor();
     drawNotes();
+    drawTimeline();
+    drawPosition(state.seconds);
     drawFeedback();
   });
-  iina.onMessage("position", (text) => drawPosition(decodeMessage(text)));
+  iina.onMessage("position", (text) => {
+    if (state) drawPosition(decodeMessage(text));
+  });
 
   const reportVisibility = () => send("visible", document.visibilityState === "visible");
   document.addEventListener("visibilitychange", reportVisibility);

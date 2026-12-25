@@ -24,7 +24,7 @@ body:
     attributes:
       label: Versions
       description: Video Notes, IINA and macOS
-      placeholder: Video Notes 0.1.0, IINA 1.5.2, macOS 26.2
+      placeholder: Video Notes 0.2.0, IINA 1.5.2, macOS 26.2
     validations:
       required: true
   - type: textarea

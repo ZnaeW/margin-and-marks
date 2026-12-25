@@ -16,14 +16,15 @@ A change should keep these true. If it can't, open an issue first so we can talk
 | File | Role |
 |---|---|
 | `Info.json` | Plugin manifest: identity, entry point and permissions |
-| `main.js` | Connects player, menu, panel and storage. One copy runs per window |
+| `main.js` | Connects player, menu, pages and storage. One copy runs per window |
 | `sidebar.html`, `.css`, `.js` | The panel. It draws state and reports actions, nothing else |
+| `overlay.html`, `.css`, `.js` | The marks and text over the video. It only draws |
 | `lib/storage.js` | Saving, the safety copy and recovery |
 | `lib/validation.js` | Checks for panel messages and stored data |
 | `lib/media.js` | Identifies the open file |
-| `lib/common.js`, `lib/strings.js` | Shared by both sides: message encoding, limits, texts |
+| `lib/common.js`, `lib/strings.js` | Shared with the pages: message encoding, limits, timeline math, texts |
 
-Two things about IINA that are easy to miss: `require()` only works at the top level of a file, and menu items must be replaced, not edited, once they have been shown.
+Three things about IINA that are easy to miss: `require()` only works at the top level of a file, menu items must be replaced, not edited, once they have been shown, and calls to `overlay` are ignored until its page has loaded.
 
 ### Saved format
 

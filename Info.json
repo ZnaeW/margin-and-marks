@@ -1,6 +1,6 @@
 {
   "name": "Video Notes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "io.github.znaew.video-notes",
   "description": "Mark moments and write notes while you watch, then jump back to them. Your notes stay on this Mac.",
   "author": {
@@ -9,10 +9,11 @@
   },
   "entry": "main.js",
   "sidebarTab": { "name": "Video Notes" },
-  "permissions": ["show-osd"],
+  "permissions": ["show-osd", "video-overlay"],
   "preferenceDefaults": {
     "library": "",
     "setAside": "",
-    "resumeAfterNote": true
+    "resumeAfterNote": true,
+    "showOnVideo": true
   }
 }

@@ -6,7 +6,7 @@
 # Only the files listed here are included. Needs zip.
 set -eu
 
-FILES="Info.json main.js sidebar.html sidebar.css sidebar.js
+FILES="Info.json main.js sidebar.html sidebar.css sidebar.js overlay.html overlay.css overlay.js
 lib/common.js lib/media.js lib/storage.js lib/strings.js lib/validation.js LICENSE"
 
 root=$(cd "$(dirname "$0")/.." && pwd)

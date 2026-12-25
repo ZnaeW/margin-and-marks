@@ -30,6 +30,11 @@
           <span data-text="actions.note"></span><kbd id="note-keys"></kbd>
         </button>
       </div>
+      <!-- The list offers the same jumps to the keyboard and to assistive technology. -->
+      <div id="timeline" aria-hidden="true" hidden>
+        <div id="played"></div>
+        <div id="marks"></div>
+      </div>
       <p id="reason" class="hint"></p>
       <p id="shortcut-warning" class="hint"></p>
     </header>
@@ -64,7 +69,10 @@
     </section>
 
     <main id="list-area" hidden>
-      <h2 id="count"></h2>
+      <div class="list-header">
+        <h2 id="count"></h2>
+        <label class="check"><input id="show-on-video" type="checkbox" /><span data-text="list.show-on-video"></span></label>
+      </div>
       <ol id="notes"></ol>
     </main>
 

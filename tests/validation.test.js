@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime } = require("../lib/common.js");
+const { LIMITS, CATEGORIES, encodeMessage, decodeMessage, formatTime, noteAt, percentOf } = require("../lib/common.js");
 const { cleanText, readFields, isStoredNote, isId } = require("../lib/validation.js");
 const { describeMedia } = require("../lib/media.js");
 const { STRINGS, createTranslator } = require("../lib/strings.js");
@@ -47,6 +47,18 @@ test("messages survive any text and never carry template literal syntax", () => 
 test("times read like a player clock", () => {
   assert.deepEqual([0, 59.99, 261.9, 3600, 3861, NaN, -5].map(formatTime),
     ["00:00", "00:59", "04:21", "1:00:00", "1:04:21", "00:00", "00:00"]);
+});
+
+test("the note being passed is the last one reached a moment ago", () => {
+  const notes = [10, 12, 60].map((seconds) => ({ seconds }));
+  const at = (seconds) => { const note = noteAt(notes, seconds); return note && note.seconds; };
+  assert.deepEqual([0, 9.6, 9.8, 11, 12, 17.9, 18.1, 60, 59, NaN, null].map(at),
+    [null, null, 10, 10, 12, 12, null, 60, null, null, null]);
+});
+
+test("positions on the timeline stay inside it", () => {
+  assert.deepEqual([[0, 100], [25, 100], [500, 100], [-5, 100]].map(([a, b]) => percentOf(a, b)), [0, 25, 100, 0]);
+  [[1, 0], [1, null], [null, 10], [NaN, 10], [1, Infinity]].forEach(([a, b]) => assert.equal(percentOf(a, b), null));
 });
 
 test("a video is identified by its whole path", () => {

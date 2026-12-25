@@ -8,17 +8,17 @@ const { ROOT, INFO, PACKAGED, read } = require("./support/helpers.js");
 
 const CODE = PACKAGED.filter((file) => /\.(js|html|css)$/.test(file));
 
-test("the plugin asks for one harmless permission and no domains", () => {
-  assert.deepEqual(INFO.permissions, ["show-osd"]);
+test("the plugin only asks for permissions to draw, and for no domains", () => {
+  assert.deepEqual(INFO.permissions, ["show-osd", "video-overlay"]);
   assert.equal(INFO.allowedDomains, undefined);
 });
 
 test("nothing in the package can reach the network, run programs or build code from text", () => {
   const forbidden = [
     /https?:\/\//i, /\bfetch\b/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /sendBeacon/, /\biina\.(http|ws)\b/,
-    /\b(http|ws|global|overlay|standaloneWindow|playlist|subtitle)\b\s*[,}].*=\s*iina\b/, /\.exec\(/, /\bexec\s*\(/,
+    /\b(http|ws|global|standaloneWindow|playlist|subtitle)\b\s*[,}].*=\s*iina\b/, /\.exec\(/, /\bexec\s*\(/,
     /\beval\s*\(/, /new Function/, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, /\bimport\s*\(/,
-    /utils\.(open|ask|prompt|chooseFile|keychain)/, /mpv\.(set|command)\b/, /core\.open\b/, /core\.(getHistory|getRecentDocuments)/,
+    /utils\.(open|ask|prompt|chooseFile|keychain)/, /mpv\.(set|command)\b/, /setClickable/, /core\.open\b/, /core\.(getHistory|getRecentDocuments)/,
   ];
   CODE.forEach((file) => forbidden.forEach((pattern) =>
     assert.doesNotMatch(read(file), pattern, `${file} matches ${pattern}`)));
@@ -29,10 +29,16 @@ test("the only file the plugin touches is its own safety copy", () => {
   assert.deepEqual(paths, ["@data/notes-safety-copy.json"]);
 });
 
-test("the panel's security policy blocks everything but local scripts and styles", () => {
-  assert.match(read("sidebar.html"),
-    /content="default-src 'none'; script-src file:; style-src file:; base-uri 'none'; form-action 'none'"/);
-  assert.doesNotMatch(read("sidebar.html"), /\son\w+=|style="|<a\s|<iframe/i);
+test("the security policy of each page blocks everything but local scripts and styles", () => {
+  ["sidebar.html", "overlay.html"].forEach((page) => {
+    assert.match(read(page),
+      /content="default-src 'none'; script-src file:; style-src file:; base-uri 'none'; form-action 'none'"/);
+    assert.doesNotMatch(read(page), /\son\w+=|style="|<a\s|<iframe/i);
+  });
+});
+
+test("the page over the video can't send anything back", () => {
+  assert.doesNotMatch(read("overlay.js"), /postMessage/);
 });
 
 test("every source file says who wrote it and under which license", () => {

@@ -8,6 +8,8 @@
  *   - messages to the panel are pasted into a template literal, unescaped;
  *   - text sent on its own by the panel arrives with its escapes still in it;
  *   - sidebar.loadFile() drops every message listener;
+ *   - overlay calls are ignored, without an error, until its page has loaded;
+ *   - "iina.plugin-overlay-loaded" is sent for panels too, not only for overlays;
  *   - require() only works while a file is being evaluated;
  *   - changing a menu item after the menu was rebuilt is a crash.
  *
@@ -71,6 +73,10 @@ function createFakeApp(sources, options) {
       position: null,
       paused: true,
       outbox: [],
+      overlayFile: null,
+      overlayLoaded: false,
+      overlayVisible: false,
+      overlayOutbox: [],
       menu: [],
       seeks: [],
     };
@@ -127,6 +133,14 @@ function createFakeApp(sources, options) {
         if (!player.media) return null;
         return /^[a-z]+:\/\//.test(player.media.path) ? player.media.path : `file://${player.media.path}`;
       },
+    };
+
+    const messageScript = (name, data) => {
+      let argument;
+      if (typeof data === "number" || typeof data === "boolean") argument = "`" + data + "`";
+      else if (typeof data === "string") argument = '`"' + data + '"`';
+      else if (data && typeof data === "object") argument = "String.raw`" + JSON.stringify(data) + "`";
+      return `window.iina._emit(\`${name}\`${argument ? `, ${argument}` : ""})`;
     };
 
     const dataPath = (path) => {
@@ -274,6 +288,7 @@ function createFakeApp(sources, options) {
           if (!(path in sources)) throw new Error(`No such file: ${path}`);
           player.sidebarFile = path;
           panelListeners = {};
+          startTimer(false)(() => player.emit("iina.plugin-overlay-loaded"), 0);
         },
         show: () => {
           if (!player.windowLoaded) throw new Error("sidebar.show called when window is not available.");
@@ -281,13 +296,23 @@ function createFakeApp(sources, options) {
         },
         hide: () => { player.sidebarVisible = false; },
         onMessage: (name, callback) => { panelListeners[name] = callback; },
-        postMessage: (name, data) => {
-          let argument;
-          if (typeof data === "number" || typeof data === "boolean") argument = "`" + data + "`";
-          else if (typeof data === "string") argument = '`"' + data + '"`';
-          else if (data && typeof data === "object") argument = "String.raw`" + JSON.stringify(data) + "`";
-          player.outbox.push(`window.iina._emit(\`${name}\`${argument ? `, ${argument}` : ""})`);
+        postMessage: (name, data) => player.outbox.push(messageScript(name, data)),
+      },
+      overlay: {
+        loadFile: (path) => {
+          if (!settings.permissions.includes("video-overlay")) throw new Error("overlay API called without permission.");
+          if (!player.windowLoaded) throw new Error("overlay.loadFile called when window is not available.");
+          if (!(path in sources)) throw new Error(`No such file: ${path}`);
+          player.overlayFile = path;
+          startTimer(false)(() => {
+            player.overlayLoaded = true;
+            player.emit("iina.plugin-overlay-loaded");
+          }, 20);
         },
+        show: () => { if (player.overlayLoaded) player.overlayVisible = true; },
+        hide: () => { if (player.overlayLoaded) player.overlayVisible = false; },
+        setClickable: () => { throw new Error("The overlay must not take clicks away from IINA"); },
+        postMessage: (name, data) => { if (player.overlayLoaded) player.overlayOutbox.push(messageScript(name, data)); },
       },
     };
 

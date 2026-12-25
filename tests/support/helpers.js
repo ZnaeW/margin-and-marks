@@ -8,6 +8,7 @@ const INFO = JSON.parse(fs.readFileSync(path.join(ROOT, "Info.json"), "utf8"));
 /** Exactly the files that go into the installable package. */
 const PACKAGED = [
   "Info.json", "main.js", "sidebar.html", "sidebar.css", "sidebar.js",
+  "overlay.html", "overlay.css", "overlay.js",
   "lib/common.js", "lib/media.js", "lib/storage.js", "lib/strings.js", "lib/validation.js",
   "LICENSE",
 ];
@@ -55,6 +56,17 @@ function connectPanel(player) {
   return panel;
 }
 
+/** What the page over the video was last told. */
+function readOverlay(app, player) {
+  app.advance(30);
+  const seen = { visible: player.overlayVisible };
+  player.overlayOutbox.splice(0).forEach((script) => {
+    const window = { iina: { _emit: (name, data) => { seen[name] = decodeMessage(JSON.parse(data)); } } };
+    new Function("window", script)(window);
+  });
+  return seen;
+}
+
 const HALF_GUARD = "/Videos/Volume 1/Half Guard.mp4";
 
 /** An app with one window playing a video and its panel connected. */
@@ -65,4 +77,4 @@ function start(options) {
   return { app, player, panel: connectPanel(player) };
 }
 
-module.exports = { ROOT, INFO, PACKAGED, HALF_GUARD, read, launchApp, connectPanel, start };
+module.exports = { ROOT, INFO, PACKAGED, HALF_GUARD, read, launchApp, connectPanel, readOverlay, start };

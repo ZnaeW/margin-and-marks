@@ -2,9 +2,21 @@
 
 This project follows [Semantic Versioning](https://semver.org) and the format of [Keep a Changelog](https://keepachangelog.com).
 
-## [0.1.0] - Unreleased
+## [0.2.0] - Unreleased
 
-First version.
+### Added
+
+- Marks over the video, one for each note, and the text of a note when playback reaches it. **Show on video** turns both off.
+- A timeline in the panel. Click a mark to go to its note.
+- The note that playback is at is highlighted in the list.
+
+### Changed
+
+- The plugin now asks for `video-overlay`, to draw over the video. It gives no access to files or the network.
+
+## [0.1.0] - 2026-12-25
+
+First version, tested privately and never released.
 
 ### Added
 

@@ -6,7 +6,9 @@ Three levels, kept apart on purpose. A feature counts as verified in IINA only a
 
 Checked against the source of IINA 1.5.2 (build 184), not run:
 
-- Reading the path and position, pausing, seeking, the side panel, the menu and preferences need no permission. On-screen messages need `show-osd`.
+- Reading the path and position, pausing, seeking, the side panel, the menu and preferences need no permission. On-screen messages need `show-osd`, and drawing over the video needs `video-overlay`.
+- Marking the seek bar needs `chapter-list`, which IINA only lets plugins change with `file-system`.
+- The overlay sits below IINA's controls and lets every click through.
 - The plugin's private data folder (`@data/`) works without `file-system`. Any other path is refused.
 - IINA leaves out a menu shortcut that the user's key bindings already use.
 - Quitting closes every window first, which is when unsaved text is stored.
@@ -23,7 +25,8 @@ Checked against the source of IINA 1.5.2 (build 184), not run:
 | Identity | Same name in different folders, accents, streams refused |
 | Changing video | An open note keeps its video |
 | Storage | Restart, damaged, missing and newer data, failed writes, partly unreadable data, two windows |
-| Security | Permissions, forbidden calls, network blocked from the panel, hostile text, malformed messages, nothing private in the log |
+| Marks | Position, shown and hidden with the video and the setting, idle when not needed, text shown at its moment, nearest mark clicked |
+| Security | Permissions, forbidden calls, network blocked from the pages, hostile text, malformed messages, nothing private in the log |
 | Panel | Keyboard, focus, names for assistive technology, contrast, light and dark, 300 to 500 px wide |
 | Package | Exact contents, repeatable build, no personal data |
 
@@ -31,9 +34,11 @@ Checked against the source of IINA 1.5.2 (build 184), not run:
 
 Use a video you don't mind testing with. Record the versions of IINA and macOS.
 
-| # | Check | Expected | 0.1.0 |
+Version 0.1.0 was installed in IINA 1.5.2 and used to save notes in two videos. The rows below still have to be checked one by one, with 0.2.0.
+
+| # | Check | Expected | 0.2.0 |
 |---|---|---|---|
-| 1 | Install the package | IINA asks only for on-screen messages | Pending |
+| 1 | Install the package | IINA asks only for on-screen messages and drawing on videos | Pending |
 | 2 | Play a video and press <kbd>⌃M</kbd> with the panel closed | A message confirms the time and the video keeps playing | Pending |
 | 3 | Press <kbd>⌃N</kbd> and type right away | The panel opens and the text goes into the title | Pending |
 | 4 | Save, then cancel another one | The video plays again both times | Pending |
@@ -51,5 +56,11 @@ Use a video you don't mind testing with. Record the versions of IINA and macOS.
 | 16 | Compare the video's checksum before and after | Identical | Pending |
 | 17 | Install the package again, then uninstall it | Notes survive the update, and IINA works normally without the plugin | Pending |
 | 18 | Use the panel with VoiceOver | Every control is announced | Pending |
+| 19 | Save a note with the panel closed | A mark appears at its place on the line at the bottom of the video | Pending |
+| 20 | Play through a note with text | Its text appears at the top right for a few seconds, and subtitles stay readable | Pending |
+| 21 | Click on the video, the controls and the marks | IINA reacts as it does without the plugin | Pending |
+| 22 | Click a mark on the panel's timeline | The video goes to that note, which is highlighted in the list | Pending |
+| 23 | Turn off **Show on video** and restart IINA | The marks are gone and stay gone | Pending |
+| 24 | Try full screen and each position of IINA's control bar | The marks stay at the bottom edge, below the controls | Pending |
 
 Number 3 deserves attention. A web page can choose which field is active, but only IINA can give the panel the keyboard. If it doesn't, the panel shows "Click a field to start typing".

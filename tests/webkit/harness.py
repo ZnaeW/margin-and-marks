@@ -65,7 +65,9 @@ class App:
 
 
 class Panel:
-    """The panel side: a WebKit web view connected to one player."""
+    """One page of the plugin: a WebKit web view connected to one player."""
+
+    file, outbox = "sidebarFile", "outbox"
 
     def __init__(self, app, player, width=360, height=640, dark=False):
         self.app, self.player, self.requests = app, player, []
@@ -79,7 +81,7 @@ class Panel:
         self.view.connect("resource-load-started", lambda _v, _r, request: self.requests.append(request.get_uri()))
         # IINA's panels are transparent, so stand in for the sidebar behind them.
         colour = Gdk.RGBA()
-        colour.parse("#2c2c2e" if dark else "#ececec")
+        colour.parse(self.background(dark))
         self.view.set_background_color(colour)
         self.window = Gtk.Window()
         self.window.set_default_size(width, height)
@@ -88,8 +90,12 @@ class Panel:
         self.window.present()
         self.view.grab_focus()
 
+    @staticmethod
+    def background(dark):
+        return "#2c2c2e" if dark else "#ececec"
+
     def load(self):
-        file = self.app.get(f"{self.player}.sidebarFile")
+        file = self.app.get(f"{self.player}.{self.file}")
         self.view.load_uri((self.app.root / file).resolve().as_uri())
         self.wait(lambda: not self.view.is_loading() and self.eval("document.readyState") == "complete")
         self.settle()
@@ -105,7 +111,7 @@ class Panel:
 
     def pump(self):
         self.spin()
-        for script in self.app.get(f"{self.player}.outbox.splice(0)"):
+        for script in self.app.get(f"{self.player}.{self.outbox}.splice(0)"):
             self.view.evaluate_javascript(script, -1, None, None, None, None)
 
     def settle(self, seconds=0.15):
@@ -154,3 +160,13 @@ class Panel:
     def close(self):
         self.window.destroy()
         self.spin()
+
+
+class Overlay(Panel):
+    """The page over the video. `dark` picks a dark or a bright picture behind it."""
+
+    file, outbox = "overlayFile", "overlayOutbox"
+
+    @staticmethod
+    def background(dark):
+        return "#16202c" if dark else "#e9e4d8"

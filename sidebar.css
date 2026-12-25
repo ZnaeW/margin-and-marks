@@ -16,6 +16,7 @@
   --time: #7d4f00;
   --danger: #b3261e;
   --row: rgb(0 0 0 / 0.05);
+  --mark-edge: rgb(0 0 0 / 0.45);
   --focus: #0a63d8;
 }
 
@@ -30,6 +31,7 @@
     --time: #f8c94a;
     --danger: #ff9b93;
     --row: rgb(255 255 255 / 0.07);
+    --mark-edge: rgb(0 0 0 / 0.6);
     --focus: #7db4ff;
   }
 }
@@ -195,6 +197,53 @@ header .hint {
   margin-top: 8px;
 }
 
+/* The video from start to end, with one mark for each note */
+
+#timeline {
+  position: relative;
+  height: 20px;
+  margin: 10px 2px 0;
+}
+
+#timeline::before,
+#played {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--control-hover);
+}
+
+#timeline::before {
+  right: 0;
+}
+
+#played {
+  background: var(--muted);
+}
+
+.mark {
+  position: absolute;
+  top: 3px;
+  width: 5px;
+  height: 14px;
+  margin-left: -2.5px;
+  border-radius: 2px;
+  background: var(--marker);
+  box-shadow: 0 0 0 1px var(--mark-edge);
+}
+
+.mark.current {
+  top: 0;
+  height: 20px;
+}
+
+#timeline.on-mark {
+  cursor: pointer;
+}
+
 /* Editor */
 
 #editor {
@@ -220,6 +269,9 @@ h2 {
   display: flex;
   gap: 7px;
   align-items: center;
+}
+
+#resume-row {
   margin-top: 12px;
 }
 
@@ -267,11 +319,24 @@ main {
   border-top: 1px solid var(--line);
 }
 
-#count {
+.list-header {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
   padding: 10px 14px 6px;
   color: var(--muted);
   font-size: 12px;
+}
+
+#count {
+  font-size: inherit;
   font-weight: 400;
+}
+
+.list-header .check {
+  flex: none;
+  gap: 5px;
 }
 
 #notes {
@@ -301,6 +366,14 @@ main {
   background: var(--marker);
 }
 
+/* The note that playback is at */
+.note.current .time {
+  border-radius: 1px;
+  background: var(--marker);
+  box-shadow: 0 0 0 3px var(--marker);
+  color: var(--on-marker);
+}
+
 .jump {
   display: flex;
   gap: 10px;
@@ -317,7 +390,8 @@ main {
 
 .jump .time {
   flex: none;
-  min-width: 40px;
+  min-width: 37px;
+  margin-right: 3px;
 }
 
 .heading {
@@ -363,7 +437,7 @@ main {
 }
 
 .long-times .jump .time {
-  min-width: 54px;
+  min-width: 51px;
 }
 
 .long-times .description,

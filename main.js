@@ -4,11 +4,12 @@
 /*
  * Entry point. IINA runs one copy of this file for each player window.
  *
- * It connects the player, the menu, the panel and the storage. The panel only
- * draws what it receives and reports what the user did: every decision about
- * which video and which moment a note belongs to is made here.
+ * It connects the player, the menu, the panel, the marks over the video and the
+ * storage. The pages only draw what they receive, and the panel reports what the
+ * user did: every decision about which video and which moment a note belongs to
+ * is made here.
  */
-const { core, mpv, event, menu, sidebar, preferences, input, file, utils } = iina;
+const { core, mpv, event, menu, sidebar, overlay, preferences, input, file, utils } = iina;
 
 const { encodeMessage, decodeMessage, formatTime } = require("./lib/common.js");
 const { createTranslator } = require("./lib/strings.js");
@@ -28,6 +29,9 @@ let panelLoaded = false;
 let panelReady = false;
 let panelVisible = false;
 let polling = false;
+let overlayRequested = false;
+let overlayLoaded = false;
+let overlayVisible = false;
 let menuAvailable = null;
 let closing = false;
 let musicMode = false;
@@ -90,27 +94,40 @@ function editorState(media) {
   };
 }
 
+/** The notes of a video, reduced to what the pages draw. File paths stay out. */
+function notesToDraw(media) {
+  if (!media.key) return [];
+  return storage.notesFor(media.key).map((note) => ({
+    id: note.id,
+    seconds: note.timestampSeconds,
+    title: note.title,
+    description: note.description,
+    category: note.category,
+  }));
+}
+
+/** mpv has no value for these while nothing is loaded. */
+function readNumber(property) {
+  const value = mpv.getNative(property);
+  return Number.isFinite(value) ? value : null;
+}
+
 function sendState(focusEditor) {
-  if (!panelReady) return;
   const media = currentMedia();
+  const notes = notesToDraw(media);
+  updateOverlay(notes);
+  if (!panelReady) return;
   const status = storage.status();
-  const seconds = mpv.getNative("time-pos");
   sidebar.postMessage(
     "state",
     encodeMessage({
       languages,
       name: media.name || null,
       reason: media.reason || null,
-      seconds: Number.isFinite(seconds) ? seconds : null,
-      notes: media.key
-        ? storage.notesFor(media.key).map((note) => ({
-            id: note.id,
-            seconds: note.timestampSeconds,
-            title: note.title,
-            description: note.description,
-            category: note.category,
-          }))
-        : [],
+      seconds: readNumber("time-pos"),
+      duration: readNumber("duration"),
+      notes,
+      showOnVideo: preferences.get("showOnVideo") !== false,
       editor: editorState(media),
       focusEditor: Boolean(focusEditor),
       latestId,
@@ -123,19 +140,42 @@ function sendState(focusEditor) {
   );
 }
 
-function sendPosition() {
-  if (!panelReady || !panelVisible) return;
-  const seconds = mpv.getNative("time-pos");
-  sidebar.postMessage("position", encodeMessage(Number.isFinite(seconds) ? seconds : null));
+/**
+ * Shows the notes over the video. The overlay never takes clicks, so IINA's
+ * controls work as usual, and it is not even loaded until a video has notes.
+ */
+function updateOverlay(notes) {
+  const duration = readNumber("duration");
+  const wanted = notes.length > 0 && duration !== null && preferences.get("showOnVideo") !== false;
+  if (wanted && !overlayRequested && core.window.loaded) {
+    overlayRequested = true;
+    overlay.loadFile("overlay.html");
+  }
+  if (!overlayLoaded) return;
+  if (wanted) overlay.postMessage("state", encodeMessage({ duration, seconds: readNumber("time-pos"), notes }));
+  if (wanted === overlayVisible) return;
+  overlayVisible = wanted;
+  if (wanted) {
+    overlay.show();
+    followPosition();
+  } else {
+    overlay.hide();
+  }
 }
 
-/** Keeps the clock in the panel moving, only while it can be seen and is playing. */
+function sendPosition() {
+  const message = encodeMessage(readNumber("time-pos"));
+  if (panelReady && panelVisible) sidebar.postMessage("position", message);
+  if (overlayVisible) overlay.postMessage("position", message);
+}
+
+/** Keeps the position moving on screen, only while it can be seen and is playing. */
 function followPosition() {
   sendPosition();
   if (polling) return;
   polling = true;
   const step = () => {
-    if (!panelVisible || mpv.getFlag("pause") || currentMedia().reason) {
+    if (!(panelVisible || overlayVisible) || mpv.getFlag("pause") || currentMedia().reason) {
       polling = false;
       return;
     }
@@ -274,7 +314,7 @@ function saveEditor(payload) {
   if (error) return report(`error.${error}`);
   editor.values = fields;
   latestId = storeEditor(fields).id;
-  if (editor.pausedByPlugin && typeof payload.resume === "boolean") rememberResume(payload.resume);
+  if (editor.pausedByPlugin && typeof payload.resume === "boolean") remember("resumeAfterNote", payload.resume);
   setNotice("info", "notice.saved");
   closeEditor(payload.resume === true);
   sendState();
@@ -282,15 +322,15 @@ function saveEditor(payload) {
 
 function cancelEditor(payload) {
   if (!isCurrentEditor(payload)) return sendState();
-  if (editor.pausedByPlugin && typeof payload.resume === "boolean") rememberResume(payload.resume);
+  if (editor.pausedByPlugin && typeof payload.resume === "boolean") remember("resumeAfterNote", payload.resume);
   notice = null;
   closeEditor(payload.resume === true);
   sendState();
 }
 
-function rememberResume(value) {
-  if (preferences.get("resumeAfterNote") === value) return;
-  preferences.set("resumeAfterNote", value);
+function remember(key, value) {
+  if (preferences.get(key) === value) return;
+  preferences.set(key, value);
   preferences.sync();
 }
 
@@ -315,8 +355,8 @@ function jumpTo(id) {
   const note = isId(id) ? storage.get(id) : undefined;
   if (!note) throw new StorageError("not-found");
   if (note.mediaKey !== currentMedia().key) throw new StorageError("other-video");
-  const duration = mpv.getNative("duration");
-  core.seekTo(Number.isFinite(duration) ? Math.min(note.timestampSeconds, duration) : note.timestampSeconds);
+  const duration = readNumber("duration");
+  core.seekTo(duration === null ? note.timestampSeconds : Math.min(note.timestampSeconds, duration));
 }
 
 function togglePlayback() {
@@ -375,6 +415,10 @@ function loadPanel() {
   on("undo", undoDelete);
   on("jump", jumpTo);
   on("toggle-playback", togglePlayback);
+  on("show-on-video", (value) => {
+    if (typeof value === "boolean") remember("showOnVideo", value);
+    sendState();
+  });
   on("dismiss", (id) => {
     if (!notice || id !== notice.id) return;
     notice = null;
@@ -422,7 +466,18 @@ function onWindowClose() {
 }
 
 const listen = (name, handler) => event.on(name, () => run(handler));
-listen("iina.window-loaded", loadPanel);
+listen("iina.window-loaded", () => {
+  loadPanel();
+  // The file can be known before the window exists.
+  refresh();
+});
+// IINA also sends this for panels and for other plugins, so it can arrive early or more than once.
+listen("iina.plugin-overlay-loaded", () => {
+  if (!overlayRequested) return;
+  overlayLoaded = true;
+  overlayVisible = false;
+  updateOverlay(notesToDraw(currentMedia()));
+});
 listen("iina.file-started", onFileStarted);
 listen("iina.file-loaded", refresh);
 listen("mpv.end-file", refresh);

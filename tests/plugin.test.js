@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { HALF_GUARD, launchApp, connectPanel, start } = require("./support/helpers.js");
+const { HALF_GUARD, launchApp, connectPanel, readOverlay, start } = require("./support/helpers.js");
 
 const saved = (app) => JSON.parse(JSON.parse(app.disk.preferences).library).notes;
 
@@ -306,7 +306,7 @@ test("malformed panel messages change nothing", () => {
   const { app, player, panel } = start();
   player.press("Ctrl+m");
   const before = app.disk.preferences;
-  const names = ["ready", "visible", "edit", "typing", "save", "cancel", "delete", "undo", "jump", "dismiss", "repair", "unknown"];
+  const names = ["ready", "visible", "edit", "typing", "save", "cancel", "delete", "undo", "jump", "dismiss", "repair", "show-on-video", "unknown"];
   const bodies = [undefined, "null", "5", "true", '"%"', '"text"', "[]", '{"token":1}', '{"__proto__":{"x":1}}'];
   names.forEach((name) => bodies.forEach((body) => player.fromPanel(name, body)));
   names.forEach((name) => [null, [], {}, "../../etc", 1e999, { token: 99, title: "x", description: "", category: "" }]
@@ -335,7 +335,12 @@ test("paths and note text stay out of the log and paths stay out of the panel", 
   panel.save({ title: "Private title" });
   app.memory.library = "{broken";
   player.press("Ctrl+m");
-  assert.ok(sent.length > 0);
+  player.overlayOutbox.length = 0;
+  const { overlay } = iina;
+  const postOverlay = overlay.postMessage;
+  overlay.postMessage = (name, data) => { sent.push(decodeURIComponent(data)); postOverlay(name, data); };
+  app.advance(50);
+  assert.ok(sent.some((text) => text.includes("Private title")));
   assert.ok(!sent.join().includes("/Videos"));
   assert.ok(!app.log.join().includes("/Videos"));
   assert.ok(!app.log.join().includes("Private title"));
@@ -390,6 +395,93 @@ test("space in the panel plays and pauses", () => {
   assert.equal(player.paused, true);
   panel.send("toggle-playback");
   assert.equal(player.paused, false);
+});
+
+test("a new note is marked over the video, even with the panel closed", () => {
+  const { app, player, panel } = start({ position: 261.9 });
+  panel.send("visible", false);
+  assert.equal(readOverlay(app, player).visible, false);
+  assert.equal(player.overlayFile, null, "nothing is loaded for a video without notes");
+  player.press("Ctrl+m");
+  const seen = readOverlay(app, player);
+  assert.equal(seen.visible, true);
+  assert.equal(seen.state.duration, 3300);
+  assert.deepEqual(seen.state.notes.map((note) => note.seconds), [261.9]);
+});
+
+test("the marks are there when a video with notes is opened again", () => {
+  const { app, player } = start();
+  player.press("Ctrl+m");
+  app.quit();
+  const reopened = app.openPlayer();
+  reopened.open(HALF_GUARD);
+  assert.equal(readOverlay(app, reopened).state.notes.length, 1);
+  assert.equal(reopened.overlayVisible, true);
+});
+
+test("the marks belong to the open video", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  assert.equal(readOverlay(app, player).visible, true);
+  player.open("/Videos/Other.mp4");
+  assert.equal(readOverlay(app, player).visible, false);
+  player.open(HALF_GUARD);
+  assert.equal(readOverlay(app, player).visible, true);
+  panel.send("delete", panel.receive().notes[0].id);
+  assert.equal(readOverlay(app, player).visible, false, "no notes left");
+  panel.send("undo");
+  assert.equal(readOverlay(app, player).visible, true);
+  player.closeWindow();
+  assert.equal(readOverlay(app, player).visible, false);
+});
+
+test("the marks can be turned off, and the choice is remembered", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  readOverlay(app, player);
+  assert.equal(panel.receive().showOnVideo, true);
+  panel.send("show-on-video", "yes");
+  assert.equal(panel.state.showOnVideo, true, "only true or false is accepted");
+  panel.send("show-on-video", false);
+  assert.equal(readOverlay(app, player).visible, false);
+  app.quit();
+  const reopened = app.openPlayer();
+  reopened.open(HALF_GUARD);
+  assert.equal(readOverlay(app, reopened).visible, false);
+  const again = connectPanel(reopened);
+  assert.equal(again.state.showOnVideo, false);
+  again.send("show-on-video", true);
+  assert.equal(readOverlay(app, reopened).visible, true);
+});
+
+test("the position over the video moves only while it plays and there are notes", () => {
+  const { app, player, panel } = start({ position: 10 });
+  panel.send("visible", false);
+  app.advance(1000);
+  assert.equal(app.pendingTimers(), 0, "no notes and no panel, so nothing runs");
+  player.press("Ctrl+m");
+  readOverlay(app, player);
+  player.position = 12;
+  app.advance(600);
+  assert.equal(readOverlay(app, player).position, 12);
+  player.setPaused(true);
+  app.advance(1000);
+  assert.equal(app.pendingTimers(), 0);
+  panel.send("jump", panel.receive().notes[0].id);
+  player.emit("mpv.playback-restart");
+  assert.equal(readOverlay(app, player).position, 10, "a jump while paused is shown at once");
+});
+
+test("other pages loading don't confuse the marks", () => {
+  const { app, player } = start();
+  player.emit("iina.plugin-overlay-loaded");
+  player.press("Ctrl+m");
+  player.emit("iina.plugin-overlay-loaded");
+  const seen = readOverlay(app, player);
+  assert.equal(seen.visible, true);
+  assert.equal(seen.state.notes.length, 1);
+  player.emit("iina.plugin-overlay-loaded");
+  assert.equal(readOverlay(app, player).visible, true);
 });
 
 test("a full session logs no unexpected errors", () => {
