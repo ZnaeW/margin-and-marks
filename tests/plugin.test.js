@@ -1,0 +1,403 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { HALF_GUARD, launchApp, connectPanel, start } = require("./support/helpers.js");
+
+const saved = (app) => JSON.parse(JSON.parse(app.disk.preferences).library).notes;
+
+test("the shortcut saves a marker at the exact time without interrupting playback", () => {
+  const { app, player, panel } = start({ position: 1472.3517 });
+  assert.ok(player.press("Ctrl+m"));
+  assert.equal(player.paused, false);
+  assert.equal(saved(app)[0].timestampSeconds, 1472.352);
+  assert.equal(saved(app)[0].mediaKey, HALF_GUARD);
+  assert.match(panel.receive().notice.text, /24:32/);
+  assert.equal(player.sidebarVisible, false);
+});
+
+test("a marker works at the very start and at the very end", () => {
+  const { app, player } = start({ position: 0, duration: 60 });
+  player.press("Ctrl+m");
+  player.position = 60;
+  player.press("Ctrl+m");
+  assert.deepEqual(saved(app).map((note) => note.timestampSeconds), [0, 60]);
+});
+
+test("the time of a note is fixed when the editor opens", () => {
+  const { app, player, panel } = start({ position: 832.5 });
+  player.press("Ctrl+n");
+  assert.equal(player.paused, true);
+  assert.equal(player.sidebarVisible, true);
+  assert.equal(panel.receive().focusEditor, true);
+  player.position = 900;
+  panel.save({ title: "Elbow position", description: "Keep it in", category: "detail" });
+  const [note] = saved(app);
+  assert.equal(note.timestampSeconds, 832.5);
+  assert.deepEqual([note.title, note.description, note.category], ["Elbow position", "Keep it in", "detail"]);
+  assert.equal(panel.state.editor, null);
+});
+
+test("playback resumes only when the plugin paused it and the user wants it", () => {
+  const { player, panel } = start();
+  player.press("Ctrl+n");
+  panel.save({ title: "a" });
+  assert.equal(player.paused, false, "was playing, so it plays again");
+
+  player.press("Ctrl+n");
+  panel.save({ title: "b" }, { resume: false });
+  assert.equal(player.paused, true, "the user unticked resume");
+
+  player.press("Ctrl+n");
+  assert.equal(panel.receive().editor.canResume, false);
+  panel.save({ title: "c" });
+  assert.equal(player.paused, true, "was already paused");
+
+  player.setPaused(false);
+  player.press("Ctrl+n");
+  assert.equal(panel.receive().editor.resume, false, "the last choice is remembered");
+  panel.send("cancel", { token: panel.state.editor.token, resume: true });
+  assert.equal(player.paused, false, "cancel restores playback too");
+});
+
+test("the user's own play and pause win while a note is open", () => {
+  const { player, panel } = start();
+  player.press("Ctrl+n");
+  player.setPaused(false);
+  player.setPaused(true);
+  panel.save({ title: "a" });
+  assert.equal(player.paused, true);
+});
+
+test("a note stays with its video when the video changes", () => {
+  const { app, player, panel } = start({ position: 100 });
+  player.press("Ctrl+n");
+  panel.type({ title: "Under" });
+  player.open("/Videos/Other.mp4", { position: 5, paused: true });
+  const state = panel.receive();
+  assert.equal(state.name, "Other.mp4");
+  assert.equal(state.editor.elsewhere, "Half Guard.mp4");
+  panel.save({ title: "Underhook" });
+  assert.deepEqual([saved(app)[0].mediaKey, saved(app)[0].timestampSeconds], [HALF_GUARD, 100]);
+  assert.equal(panel.state.notes.length, 0, "not listed under the new video");
+  assert.equal(player.paused, true, "the new video is left as it was");
+});
+
+test("videos with the same name in different folders keep separate notes", () => {
+  const { player, panel } = start();
+  player.press("Ctrl+m");
+  player.open("/Videos/Volume 2/Half Guard.mp4", { position: 10 });
+  assert.equal(panel.receive().notes.length, 0);
+  player.press("Ctrl+m");
+  player.press("Ctrl+m");
+  assert.equal(panel.receive().notes.length, 2);
+  player.open(HALF_GUARD);
+  assert.equal(panel.receive().notes.length, 1);
+});
+
+test("notes come back in order after quitting", () => {
+  const { app, player } = start({ position: 300 });
+  player.press("Ctrl+m");
+  player.position = 20;
+  player.press("Ctrl+m");
+  player.closeWindow();
+  app.quit();
+  const reopened = app.openPlayer();
+  reopened.open(HALF_GUARD);
+  assert.deepEqual(connectPanel(reopened).state.notes.map((note) => note.seconds), [20, 300]);
+});
+
+test("one click goes to the note, and never to another video's", () => {
+  const { player, panel } = start({ position: 1155.25 });
+  player.press("Ctrl+m");
+  const [{ id }] = panel.receive().notes;
+  player.position = 5;
+  panel.send("jump", id);
+  assert.deepEqual(player.seeks, [1155.25]);
+  assert.equal(player.paused, false);
+  player.open("/Videos/Other.mp4");
+  panel.send("jump", id);
+  assert.equal(player.seeks.length, 1);
+  assert.equal(panel.state.notice.kind, "error");
+});
+
+test("a note beyond the end of a replaced file goes to the end", () => {
+  const { player, panel } = start({ position: 3000 });
+  player.press("Ctrl+m");
+  player.open(HALF_GUARD, { duration: 100 });
+  panel.send("jump", panel.receive().notes[0].id);
+  assert.deepEqual(player.seeks, [100]);
+});
+
+test("notes can be edited, deleted and restored from the panel", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  const [{ id }] = panel.receive().notes;
+  panel.send("edit", id);
+  assert.equal(player.paused, false, "editing doesn't pause");
+  panel.save({ title: "Entry", category: "technique" });
+  assert.equal(panel.state.notes[0].title, "Entry");
+  panel.send("delete", id);
+  assert.equal(saved(app).length, 0);
+  assert.equal(panel.state.notice.canUndo, true);
+  panel.send("undo");
+  assert.equal(saved(app)[0].title, "Entry");
+});
+
+test("text being written is not replaced by another note", () => {
+  const { player, panel } = start({ position: 10 });
+  player.press("Ctrl+n");
+  panel.type({ title: "Half written" });
+  player.position = 50;
+  player.press("Ctrl+n");
+  const { editor, notice } = panel.receive();
+  assert.deepEqual([editor.seconds, editor.values.title], [10, "Half written"]);
+  assert.match(notice.text, /open note first/);
+  player.press("Ctrl+m");
+  assert.equal(panel.receive().editor.values.title, "Half written", "a quick marker is still possible");
+  assert.equal(panel.state.notes.length, 1);
+});
+
+test("an editor with nothing written moves to the new moment", () => {
+  const { player, panel } = start({ position: 10 });
+  player.press("Ctrl+n");
+  player.position = 50;
+  player.press("Ctrl+n");
+  assert.equal(panel.receive().editor.seconds, 50);
+  panel.save({});
+  assert.equal(player.paused, false, "still knows it was playing before");
+});
+
+test("closing the window saves text that was still in the editor", () => {
+  const { app, player, panel } = start({ position: 77 });
+  player.press("Ctrl+n");
+  panel.type({ title: "Unsaved thought" });
+  player.closeWindow();
+  assert.deepEqual([saved(app)[0].title, saved(app)[0].timestampSeconds], ["Unsaved thought", 77]);
+});
+
+test("closing the window with an empty editor saves nothing", () => {
+  const { app, player } = start();
+  player.press("Ctrl+n");
+  player.closeWindow();
+  assert.equal(app.disk.preferences, null);
+});
+
+test("two windows share notes and don't lose any", () => {
+  const { app, player, panel } = start({ position: 1 });
+  const other = app.openPlayer();
+  other.open(HALF_GUARD, { position: 2 });
+  const otherPanel = connectPanel(other);
+  player.press("Ctrl+m");
+  other.press("Ctrl+m");
+  player.press("Ctrl+n");
+  other.press("Ctrl+m");
+  panel.save({ title: "mine" });
+  assert.equal(saved(app).length, 4);
+  other.focusWindow();
+  assert.equal(otherPanel.receive().notes.length, 4);
+});
+
+test("a note deleted in another window while being edited is not lost", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  const [{ id }] = panel.receive().notes;
+  panel.send("edit", id);
+  const other = app.openPlayer();
+  other.open(HALF_GUARD);
+  connectPanel(other).send("delete", id);
+  panel.save({ title: "Still here" });
+  assert.deepEqual(saved(app).map((note) => note.title), ["Still here"]);
+});
+
+test("notes are unavailable without a local video, and the reason is shown", () => {
+  const app = launchApp();
+  const player = app.openPlayer();
+  assert.equal(player.press("Ctrl+m"), false);
+  assert.match(player.menuTitles()[0], /open a local video first/);
+  player.open("https://example.test/stream.m3u8");
+  const panel = connectPanel(player);
+  assert.equal(panel.state.reason, "not-local");
+  assert.equal(player.press("Ctrl+n"), false);
+  panel.send("marker");
+  assert.equal(panel.state.notice.kind, "error");
+  assert.equal(app.disk.preferences, null);
+  player.open(HALF_GUARD);
+  assert.equal(panel.receive().reason, null);
+  assert.ok(player.press("Ctrl+m"));
+  player.stop();
+  assert.equal(panel.receive().reason, "no-media");
+});
+
+test("a video that is still loading gives a reason instead of a wrong time", () => {
+  const { app, player, panel } = start();
+  player.position = null;
+  player.press("Ctrl+m");
+  assert.match(panel.receive().notice.text, /still loading/);
+  assert.equal(app.disk.preferences, null);
+});
+
+test("the time is never paired with a different video", () => {
+  const { app, player } = start({ position: 500 });
+  const { path } = player.properties;
+  let reads = 0;
+  player.properties.path = () => {
+    reads += 1;
+    if (reads === 2) player.open("/Videos/Next.mp4", { position: 0.5 });
+    return path();
+  };
+  player.press("Ctrl+m");
+  assert.deepEqual([saved(app)[0].mediaKey, saved(app)[0].timestampSeconds], ["/Videos/Next.mp4", 0.5]);
+});
+
+test("a shortcut already used by the user's key bindings is left alone", () => {
+  const app = launchApp();
+  app.keyBindings["Ctrl+m"] = { action: "screenshot" };
+  const player = app.openPlayer();
+  player.open(HALF_GUARD);
+  const panel = connectPanel(player);
+  assert.equal(player.press("Ctrl+m"), false);
+  assert.equal(panel.state.shortcuts.marker.taken, true);
+  assert.equal(panel.state.shortcuts.note.taken, false);
+  assert.ok(player.choose("Add Marker"));
+  assert.equal(panel.receive().notes.length, 1);
+});
+
+test("the plugin works when it is enabled with a video already open", () => {
+  const app = launchApp();
+  const player = app.openPlayer({ windowLoaded: true, media: HALF_GUARD, position: 42 });
+  const panel = connectPanel(player);
+  assert.equal(panel.state.name, "Half Guard.mp4");
+  assert.ok(player.press("Ctrl+m"));
+  assert.equal(panel.receive().notes[0].seconds, 42);
+});
+
+test("reloading the panel brings back the text being written", () => {
+  const { player, panel } = start();
+  player.press("Ctrl+n");
+  panel.type({ title: "Draft" });
+  assert.equal(connectPanel(player).state.editor.values.title, "Draft");
+});
+
+test("a failure is shown even if the panel was closed", () => {
+  const { app, player, panel } = start();
+  app.memory.library = "{broken";
+  player.press("Ctrl+m");
+  assert.equal(player.sidebarVisible, true);
+  assert.equal(panel.receive().problem.code, "damaged");
+  assert.equal(panel.state.notice.kind, "error");
+  assert.equal(app.memory.library, "{broken");
+  panel.send("repair", "fresh");
+  assert.equal(panel.state.problem, null);
+  assert.ok(player.press("Ctrl+m"));
+});
+
+test("text stays in the editor when it can't be saved", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+n");
+  panel.receive();
+  app.memory.library = "{broken";
+  panel.save({ title: "Precious" });
+  assert.equal(panel.state.editor.values.title, "Precious");
+  panel.send("repair", "fresh");
+  panel.save({ title: "Precious" });
+  assert.equal(saved(app)[0].title, "Precious");
+});
+
+test("malformed panel messages change nothing", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  const before = app.disk.preferences;
+  const names = ["ready", "visible", "edit", "typing", "save", "cancel", "delete", "undo", "jump", "dismiss", "repair", "unknown"];
+  const bodies = [undefined, "null", "5", "true", '"%"', '"text"', "[]", '{"token":1}', '{"__proto__":{"x":1}}'];
+  names.forEach((name) => bodies.forEach((body) => player.fromPanel(name, body)));
+  names.forEach((name) => [null, [], {}, "../../etc", 1e999, { token: 99, title: "x", description: "", category: "" }]
+    .forEach((value) => panel.send(name, value)));
+  assert.equal(app.disk.preferences, before);
+  assert.equal(player.seeks.length, 0);
+  assert.equal({}.x, undefined);
+});
+
+test("hostile text is stored and shown as text", () => {
+  const { player, panel } = start();
+  const text = "`); globalThis.hacked = true; (`${globalThis.hacked = true}` <img src=x onerror=alert(1)> \\";
+  player.press("Ctrl+n");
+  panel.save({ title: text, description: text });
+  assert.equal(panel.state.notes[0].description, text);
+  assert.equal(globalThis.hacked, undefined);
+});
+
+test("paths and note text stay out of the log and paths stay out of the panel", () => {
+  const { app, player, panel } = start();
+  const sent = [];
+  const { iina } = player;
+  const { postMessage } = iina.sidebar;
+  iina.sidebar.postMessage = (name, data) => { sent.push(decodeURIComponent(data)); postMessage(name, data); };
+  player.press("Ctrl+n");
+  panel.save({ title: "Private title" });
+  app.memory.library = "{broken";
+  player.press("Ctrl+m");
+  assert.ok(sent.length > 0);
+  assert.ok(!sent.join().includes("/Videos"));
+  assert.ok(!app.log.join().includes("/Videos"));
+  assert.ok(!app.log.join().includes("Private title"));
+});
+
+test("the clock runs only while the panel is visible and the video plays", () => {
+  const { app, player, panel } = start({ position: 10 });
+  panel.receive();
+  player.position = 11;
+  app.advance(600);
+  panel.receive();
+  assert.equal(panel.position, 11);
+  panel.send("visible", false);
+  app.advance(1000);
+  player.outbox.length = 0;
+  app.advance(5000);
+  assert.equal(player.outbox.length, 0);
+  assert.equal(app.pendingTimers(), 0, "nothing keeps running in the background");
+  panel.send("visible", true);
+  assert.equal(app.pendingTimers(), 1);
+  player.setPaused(true);
+  app.advance(1000);
+  assert.equal(app.pendingTimers(), 0);
+});
+
+test("a confirmation can only dismiss itself", () => {
+  const { player, panel } = start();
+  player.press("Ctrl+m");
+  const { id } = panel.receive().notice;
+  player.press("Ctrl+m");
+  panel.send("dismiss", id);
+  assert.ok(panel.state.notice);
+  panel.send("dismiss", panel.state.notice.id);
+  assert.equal(panel.state.notice, null);
+});
+
+test("in music mode, which has no panel, a note becomes a marker", () => {
+  const { player, panel } = start();
+  player.emit("iina.music-mode.changed", true);
+  player.press("Ctrl+n");
+  assert.equal(player.paused, false);
+  assert.equal(panel.receive().editor, null);
+  assert.equal(panel.state.notes.length, 1);
+  player.emit("iina.music-mode.changed", false);
+  player.press("Ctrl+n");
+  assert.ok(panel.receive().editor);
+});
+
+test("space in the panel plays and pauses", () => {
+  const { player, panel } = start();
+  panel.send("toggle-playback");
+  assert.equal(player.paused, true);
+  panel.send("toggle-playback");
+  assert.equal(player.paused, false);
+});
+
+test("a full session logs no unexpected errors", () => {
+  const { app, player, panel } = start();
+  player.press("Ctrl+m");
+  player.press("Ctrl+n");
+  panel.save({ title: "a" });
+  player.choose("Show Notes Panel");
+  player.closeWindow();
+  assert.deepEqual(app.log.filter((line) => !line.startsWith("file.write @data/")), []);
+});

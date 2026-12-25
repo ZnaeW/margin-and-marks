@@ -1,0 +1,190 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createStorage, StorageError, SAFETY_COPY, MAX_NOTES } = require("../lib/storage.js");
+
+/** Preferences and private folder, with the disk kept apart from memory as in IINA. */
+function createDisk(initial) {
+  const disk = Object.assign({ library: undefined, setAside: undefined, copy: undefined }, initial);
+  let memory = { library: disk.library, setAside: disk.setAside };
+  const api = {
+    failCopy: false,
+    failPreferences: false,
+    disk,
+    preferences: {
+      get: (key) => (memory[key] === undefined ? "" : memory[key]),
+      set: (key, value) => { memory[key] = value; },
+      sync: () => { if (!api.failPreferences) Object.assign(disk, memory); },
+    },
+    file: {
+      exists: () => disk.copy !== undefined,
+      read: () => disk.copy,
+      write: (path, content) => {
+        assert.equal(path, SAFETY_COPY);
+        if (api.failCopy) throw new Error("no space left");
+        disk.copy = content;
+      },
+    },
+    restart: () => { memory = { library: disk.library, setAside: disk.setAside }; return api.open(); },
+    open: () => createStorage({ preferences: api.preferences, file: api.file, now: () => new Date("2026-12-25T10:30:00Z") }),
+  };
+  return api;
+}
+const draft = (extra) => Object.assign(
+  { mediaKey: "/v/a.mp4", timestampSeconds: 10, title: "Elbow", description: "", category: "detail" }, extra);
+const fails = (code) => (error) => error instanceof StorageError && error.code === code;
+
+test("notes survive a restart", () => {
+  const disk = createDisk();
+  const note = disk.open().add(draft({ title: "Posición del codo 🥋", description: "línea 1\nlínea 2" }));
+  assert.deepEqual(disk.restart().notesFor("/v/a.mp4"), [note]);
+});
+
+test("saved data is plain ASCII and follows the documented format", () => {
+  const disk = createDisk();
+  disk.open().add(draft({ title: "ñ \u2028 \ufffe 🥋" }));
+  assert.match(disk.disk.library, /^[\x20-\x7e]+$/);
+  const data = JSON.parse(disk.disk.library);
+  assert.equal(data.schemaVersion, 1);
+  assert.deepEqual(Object.keys(data.notes[0]), [
+    "id", "mediaKey", "timestampSeconds", "title", "description", "category", "createdAt", "updatedAt"]);
+});
+
+test("notes are listed by video and by time", () => {
+  const storage = createDisk().open();
+  [30, 5, 12.5].forEach((timestampSeconds) => storage.add(draft({ timestampSeconds })));
+  storage.add(draft({ mediaKey: "/other/a.mp4", timestampSeconds: 1 }));
+  assert.deepEqual(storage.notesFor("/v/a.mp4").map((note) => note.timestampSeconds), [5, 12.5, 30]);
+  assert.equal(storage.notesFor("/other/a.mp4").length, 1);
+});
+
+test("notes can be edited, deleted and put back", () => {
+  const disk = createDisk();
+  const storage = disk.open();
+  const note = storage.add(draft());
+  assert.equal(storage.update(note.id, { title: "New", description: "d", category: "" }).timestampSeconds, 10);
+  const removed = storage.remove(note.id);
+  assert.equal(disk.restart().notesFor("/v/a.mp4").length, 0);
+  const reopened = disk.restart();
+  reopened.putBack(removed);
+  reopened.putBack(removed);
+  assert.deepEqual(disk.restart().notesFor("/v/a.mp4"), [removed]);
+  assert.throws(() => reopened.remove("missing"), fails("not-found"));
+  assert.throws(() => reopened.update("missing", draft()), fails("not-found"));
+});
+
+test("two windows never overwrite each other", () => {
+  const disk = createDisk();
+  const [first, second] = [disk.open(), disk.open()];
+  for (let i = 0; i < 20; i += 1) (i % 2 ? first : second).add(draft({ timestampSeconds: i }));
+  assert.equal(first.notesFor("/v/a.mp4").length, 20);
+  assert.equal(second.notesFor("/v/a.mp4").length, 20);
+  const ids = first.notesFor("/v/a.mp4").map((note) => note.id);
+  assert.equal(new Set(ids).size, 20);
+});
+
+for (const [name, raw] of Object.entries({
+  "cut short": '{"schemaVersion":1,"notes":[{"id":"n1"',
+  "not an object": "[]",
+  "missing its notes": '{"schemaVersion":1}',
+  "missing its version": '{"notes":[]}',
+  "of the wrong type": 42,
+})) {
+  test(`a library that is ${name} is never overwritten by itself`, () => {
+    const disk = createDisk({ library: raw });
+    const storage = disk.open();
+    assert.deepEqual(storage.status().problem, { code: "damaged", restorable: 0 });
+    assert.throws(() => storage.add(draft()), fails("locked"));
+    assert.equal(disk.disk.library, raw);
+    storage.repair("fresh");
+    storage.add(draft());
+    assert.equal(disk.restart().notesFor("/v/a.mp4").length, 1);
+    assert.equal(JSON.parse(disk.disk.setAside)[0].data, raw);
+  });
+}
+
+test("a damaged library can be restored from the safety copy", () => {
+  const disk = createDisk();
+  disk.open().add(draft());
+  disk.disk.library = "{broken";
+  const storage = disk.restart();
+  assert.deepEqual(storage.status().problem, { code: "damaged", restorable: 1 });
+  storage.repair("restore");
+  assert.equal(storage.status().problem, null);
+  assert.equal(disk.restart().notesFor("/v/a.mp4").length, 1);
+  assert.equal(JSON.parse(disk.disk.setAside)[0].data, "{broken");
+});
+
+test("lost preferences are noticed and can be restored", () => {
+  const disk = createDisk();
+  disk.open().add(draft());
+  disk.disk.library = undefined;
+  const storage = disk.restart();
+  assert.deepEqual(storage.status().problem, { code: "missing", restorable: 1 });
+  assert.throws(() => storage.add(draft()), fails("locked"));
+  storage.repair("restore");
+  assert.equal(disk.restart().notesFor("/v/a.mp4").length, 1);
+});
+
+test("starting over keeps the old safety copy aside", () => {
+  const disk = createDisk();
+  disk.open().add(draft({ title: "Old" }));
+  disk.disk.library = undefined;
+  const storage = disk.restart();
+  storage.repair("fresh");
+  assert.equal(disk.restart().notesFor("/v/a.mp4").length, 0);
+  assert.match(JSON.parse(disk.disk.setAside)[0].data, /Old/);
+});
+
+test("a preferences write that never reached the disk is recovered from the safety copy", () => {
+  const disk = createDisk();
+  disk.open().add(draft({ title: "First" }));
+  disk.failPreferences = true;
+  disk.restart().add(draft({ title: "Second", timestampSeconds: 20 }));
+  disk.failPreferences = false;
+  assert.deepEqual(disk.restart().notesFor("/v/a.mp4").map((note) => note.title), ["First", "Second"]);
+});
+
+test("a failed safety copy is reported and the note is still kept", () => {
+  const disk = createDisk();
+  const storage = disk.open();
+  disk.failCopy = true;
+  storage.add(draft());
+  assert.equal(storage.status().copyIsCurrent, false);
+  assert.equal(disk.restart().notesFor("/v/a.mp4").length, 1);
+  disk.failCopy = false;
+  storage.add(draft());
+  assert.equal(storage.status().copyIsCurrent, true);
+});
+
+test("data from a newer version is left alone", () => {
+  const raw = '{"schemaVersion":2,"notes":[]}';
+  const disk = createDisk({ library: raw });
+  const storage = disk.open();
+  assert.equal(storage.status().problem.code, "newer");
+  storage.repair("fresh");
+  assert.throws(() => storage.add(draft()), fails("locked"));
+  assert.equal(disk.disk.library, raw);
+});
+
+test("one bad note doesn't hide the others and is not thrown away", () => {
+  const disk = createDisk();
+  disk.open().add(draft());
+  const data = JSON.parse(disk.disk.library);
+  data.notes.push({ id: "BAD ID", secret: "keep me" }, Object.assign({}, data.notes[0]));
+  disk.disk.library = JSON.stringify(data);
+  const storage = disk.restart();
+  assert.equal(storage.notesFor("/v/a.mp4").length, 1);
+  assert.equal(storage.status().unreadable, 2);
+  storage.add(draft({ timestampSeconds: 99 }));
+  assert.match(disk.disk.library, /keep me/);
+  assert.equal(disk.restart().status().unreadable, 2);
+});
+
+test("the library has a size limit that is reported", () => {
+  const disk = createDisk();
+  disk.open().add(draft());
+  const data = JSON.parse(disk.disk.library);
+  data.notes = Array.from({ length: MAX_NOTES }, (_, i) => Object.assign({}, data.notes[0], { id: `n${i}` }));
+  disk.disk.library = JSON.stringify(data);
+  assert.throws(() => disk.restart().add(draft()), fails("library-full"));
+});
