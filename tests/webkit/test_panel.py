@@ -1,0 +1,325 @@
+"""Drives the real panel in WebKit and the real runtime in JavaScriptCore.
+
+Run with: xvfb-run -a python3 tests/webkit/test_panel.py [folder for screenshots]
+"""
+import json
+import pathlib
+import sys
+import unittest
+
+from harness import App, Panel
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].startswith("-") else None
+VIDEO = "/Videos/BJJ/Half Guard - Volume 2.mp4"
+SAMPLES = [
+    (261, "Half guard entry", "", "technique"),
+    (832.5, "Elbow position", "Keep the elbow inside the knee line before moving the hips.", "detail"),
+    (1155, "Recover the guard", "", "technique"),
+    (1472.35, "Don’t lose the underhook", "Check it before starting the sweep. " * 9, "review"),
+    (2463, "", "", ""),
+]
+
+
+class PanelTest(unittest.TestCase):
+    def setUp(self):
+        self.app = App(ROOT)
+        self.panels = []
+
+    def tearDown(self):
+        for panel in self.panels:
+            panel.close()
+
+    def start(self, notes=(), video=VIDEO, position=1472.35, **options):
+        self.app.run(f"var p = app.openPlayer(); p.open({json.dumps(video)}, {{ position: {position}, duration: 3300 }});")
+        panel = Panel(self.app, "p", **options)
+        self.panels.append(panel)
+        panel.load()
+        for seconds, title, description, category in notes:
+            self.app.run(f"p.position = {seconds}; p.press('Ctrl+n');")
+            panel.settle(0.05)
+            self.fill(panel, title, description, category)
+            self.click(panel, "#editor [type=submit]")
+        self.app.run(f"p.position = {position};")
+        return panel
+
+    def click(self, panel, selector):
+        panel.eval(f"document.querySelector({json.dumps(selector)}).click()")
+        panel.settle(0.08)
+
+    def fill(self, panel, title="", description="", category=""):
+        panel.eval(f"""(() => {{
+          title.value = {json.dumps(title)};
+          description.value = {json.dumps(description)};
+          category.value = {json.dumps(category)};
+          title.dispatchEvent(new Event("input", {{ bubbles: true }}));
+        }})()""")
+        panel.settle(0.05)
+
+    def key(self, panel, key, target="document.activeElement", **modifiers):
+        init = json.dumps({"key": key, "bubbles": True, "cancelable": True, **modifiers})
+        return panel.eval(f"!{target}.dispatchEvent(new KeyboardEvent('keydown', {init}))")
+
+    def shot(self, panel, name):
+        if SHOTS:
+            SHOTS.mkdir(parents=True, exist_ok=True)
+            panel.screenshot(SHOTS / f"{name}.png")
+
+    def text(self, panel, selector):
+        return panel.eval(f"document.querySelector({json.dumps(selector)}).textContent")
+
+    def visible(self, panel, selector):
+        return panel.eval(f"document.querySelector({json.dumps(selector)}).getClientRects().length > 0")
+
+    def titles(self, panel):
+        return panel.eval("[...document.querySelectorAll('.note .title')].map((n) => n.textContent)")
+
+    # Security
+
+    def test_only_its_own_files_are_loaded_and_nothing_can_leave(self):
+        panel = self.start()
+        names = sorted(uri.rsplit("/", 1)[1] for uri in panel.requests)
+        self.assertEqual(names, ["common.js", "sidebar.css", "sidebar.html", "sidebar.js", "strings.js"])
+        self.assertTrue(all(uri.startswith("file://") for uri in panel.requests))
+        panel.eval("""(() => {
+          window.violations = [];
+          document.addEventListener("securitypolicyviolation", (e) => violations.push(e.effectiveDirective));
+          fetch("https://example.invalid/").catch(() => {});
+          try { new WebSocket("wss://example.invalid/"); } catch (_) {}
+          new Image().src = "https://example.invalid/a.png";
+          navigator.sendBeacon && navigator.sendBeacon("https://example.invalid/", "x");
+          const script = document.createElement("script");
+          script.textContent = "window.inlineRan = true";
+          document.head.append(script);
+          const remote = document.createElement("script");
+          remote.src = "https://example.invalid/a.js";
+          document.head.append(remote);
+          const frame = document.createElement("iframe");
+          frame.src = "https://example.invalid/";
+          document.body.append(frame);
+        })()""")
+        panel.settle(0.4)
+        violations = set(panel.eval("violations"))
+        self.assertLessEqual({"connect-src", "img-src", "script-src-elem", "frame-src"}, violations)
+        self.assertIsNone(panel.eval("window.inlineRan"))
+        self.assertIsNone(panel.eval("(() => { try { return eval('1') } catch (_) { return null } })()"))
+        self.assertEqual([uri for uri in panel.requests if uri.startswith("http")], [])
+
+    def test_hostile_text_is_only_text(self):
+        hostile = "<img src=x onerror='window.hacked=1'>`${window.hacked=1}`\\ </li><script>window.hacked=1</script>"
+        panel = self.start([(10, hostile, hostile, "")])
+        self.assertEqual(self.titles(panel), [hostile])
+        self.assertEqual(self.text(panel, ".note .description"), hostile)
+        self.assertEqual(panel.eval("document.querySelectorAll('.note img, .note script').length"), 0)
+        self.assertIsNone(panel.eval("window.hacked"))
+
+    def test_dropped_files_and_links_cannot_replace_the_panel(self):
+        panel = self.start()
+        for kind in ("dragover", "drop"):
+            self.assertFalse(panel.eval(
+                f"document.body.dispatchEvent(new Event('{kind}', {{ bubbles: true, cancelable: true }}))"))
+
+    # Main flow
+
+    def test_marker_note_jump_edit_delete_undo(self):
+        panel = self.start(position=261.9)
+        self.click(panel, "#add-marker")
+        self.assertEqual(self.titles(panel), ["Marker"])
+        self.assertEqual(self.text(panel, ".note .time"), "04:21")
+        self.app.run("p.position = 832.5")
+        self.click(panel, "#add-note")
+        self.assertTrue(self.app.get("p.paused"))
+        self.assertEqual(panel.eval("document.activeElement.id"), "title")
+        self.fill(panel, "Elbow", "Keep it in", "detail")
+        self.assertTrue(self.key(panel, "Enter", metaKey=True))
+        panel.settle()
+        self.assertFalse(self.app.get("p.paused"))
+        self.assertEqual(self.titles(panel), ["Marker", "Elbow"])
+        self.assertEqual(self.text(panel, ".note.latest .category"), "Detail")
+        self.click(panel, ".note:nth-child(1) .jump")
+        self.assertEqual(self.app.get("p.seeks"), [261.9])
+        self.click(panel, ".note:nth-child(1) .edit")
+        self.fill(panel, "Entry")
+        self.click(panel, "#editor [type=submit]")
+        self.click(panel, ".note:nth-child(1) .delete")
+        self.assertEqual(self.titles(panel), ["Elbow"])
+        self.click(panel, "#undo")
+        self.assertEqual(self.titles(panel), ["Entry", "Elbow"])
+
+    def test_typing_is_not_disturbed_by_updates(self):
+        panel = self.start()
+        self.click(panel, "#add-note")
+        self.fill(panel, "Half wri")
+        panel.eval("title.setSelectionRange(3, 3)")
+        self.app.run("p.press('Ctrl+m'); p.focusWindow();")
+        panel.settle()
+        self.assertEqual(panel.eval("[title.value, title.selectionStart, document.activeElement.id]"), ["Half wri", 3, "title"])
+
+    def test_escape_asks_before_discarding_text(self):
+        panel = self.start()
+        self.click(panel, "#add-note")
+        self.fill(panel, "Something")
+        self.key(panel, "Escape")
+        self.assertTrue(self.visible(panel, "#discard-buttons"))
+        self.shot(panel, "discard")
+        self.click(panel, "#keep")
+        self.assertEqual(panel.eval("title.value"), "Something")
+        self.key(panel, "Escape")
+        self.click(panel, "#discard")
+        self.assertFalse(self.visible(panel, "#editor"))
+        self.assertEqual(self.titles(panel), [])
+        self.assertFalse(self.app.get("p.paused"))
+        self.click(panel, "#add-note")
+        self.key(panel, "Escape")
+        panel.settle()
+        self.assertFalse(self.visible(panel, "#editor"), "nothing written, nothing to ask")
+
+    def test_confirmations_leave_but_undo_stays(self):
+        panel = self.start()
+        self.click(panel, "#add-marker")
+        self.assertTrue(self.visible(panel, "#notice"))
+        panel.settle(4.3)
+        self.assertFalse(self.visible(panel, "#notice"))
+        self.click(panel, ".note .delete")
+        panel.settle(4.3)
+        self.assertTrue(self.visible(panel, "#undo"))
+
+    def test_reopened_app_shows_the_notes(self):
+        self.start(SAMPLES)
+        self.app.run("p.closeWindow(); app.quit();")
+        panel = self.start()
+        self.assertEqual(len(self.titles(panel)), 5)
+
+    def test_changing_video_with_a_note_open(self):
+        panel = self.start()
+        self.click(panel, "#add-note")
+        self.fill(panel, "Underhook")
+        self.app.run("p.open('/Videos/Other.mp4', { paused: true })")
+        panel.settle()
+        self.assertIn("Half Guard - Volume 2.mp4", self.text(panel, "#editor-elsewhere"))
+        self.shot(panel, "video-changed")
+        self.click(panel, "#editor [type=submit]")
+        self.assertEqual(self.titles(panel), [])
+        self.app.run(f"p.open({json.dumps(VIDEO)})")
+        panel.settle()
+        self.assertEqual(self.titles(panel), ["Underhook"])
+
+    # Keyboard
+
+    def test_arrows_and_focus(self):
+        panel = self.start(SAMPLES)
+        panel.eval("document.querySelector('.note .jump').focus()")
+        self.key(panel, "ArrowDown")
+        self.key(panel, "ArrowDown")
+        self.assertIn("Recover", panel.eval("document.activeElement.getAttribute('aria-label')"))
+        panel.eval("document.activeElement.closest('.note').querySelector('.delete').focus()")
+        panel.eval("document.activeElement.click()")
+        panel.settle()
+        self.assertIn("underhook", panel.eval("document.activeElement.getAttribute('aria-label')"))
+
+    def test_space_plays_and_pauses_unless_a_control_has_the_keyboard(self):
+        panel = self.start()
+        self.assertTrue(self.key(panel, " ", target="document.body"))
+        panel.settle()
+        self.assertTrue(self.app.get("p.paused"))
+        self.click(panel, "#add-note")
+        self.assertFalse(self.key(panel, " ", target="title"))
+
+    def test_every_control_has_a_name(self):
+        panel = self.start(SAMPLES)
+        self.click(panel, "#add-note")
+        self.assertEqual(panel.eval("""[...document.querySelectorAll('button, input, select, textarea')]
+          .filter((n) => n.getClientRects().length)
+          .filter((n) => !(n.getAttribute('aria-label') || n.textContent.trim() || (n.labels && n.labels.length)))
+          .map((n) => n.id)"""), [])
+
+    # States and layout
+
+    def test_states_explain_themselves(self):
+        self.app.run("var p = app.openPlayer(); p.open('https://example.test/live')")
+        panel = Panel(self.app, "p", height=220)
+        self.panels.append(panel)
+        panel.load()
+        self.assertIn("not with streams", self.text(panel, "#reason"))
+        self.assertTrue(panel.eval("document.getElementById('add-marker').disabled"))
+        self.assertFalse(self.visible(panel, "#list-area"))
+        self.shot(panel, "stream")
+
+    def test_damaged_notes_can_be_restored(self):
+        panel = self.start(SAMPLES)
+        self.app.run("p.closeWindow(); app.disk.preferences = 'garbage'; app.quit();")
+        panel = self.start()
+        self.assertIn("there is a safety copy", self.text(panel, "#problem-text"))
+        self.assertEqual(self.text(panel, "#restore"), "Restore 5 notes from the safety copy")
+        self.shot(panel, "restore")
+        self.click(panel, "#restore")
+        self.assertEqual(len(self.titles(panel)), 5)
+
+    def test_nothing_is_cut_off_at_any_width(self):
+        for width in (300, 360, 500):
+            for dark in (False, True):
+                with self.subTest(width=width, dark=dark):
+                    self.app = App(ROOT)
+                    panel = self.start(SAMPLES, width=width, height=700, dark=dark)
+                    self.assertEqual(panel.eval("matchMedia('(prefers-color-scheme: dark)').matches"), dark)
+                    overflow = """[...document.querySelectorAll('body *')].filter((n) => n.getClientRects().length &&
+                      n.getBoundingClientRect().right > innerWidth + 0.5).map((n) => n.id || n.className)"""
+                    self.assertEqual(panel.eval(overflow), [])
+                    self.assertTrue(self.visible(panel, ".note:nth-child(4) .more"))
+                    theme = "dark" if dark else "light"
+                    self.shot(panel, f"list-{width}-{theme}")
+                    self.click(panel, "#add-note")
+                    self.fill(panel, "Don’t lose the underhook", "Check it before starting the sweep.", "review")
+                    self.assertEqual(panel.eval(overflow), [])
+                    self.shot(panel, f"editor-{width}-{theme}")
+                    panel.close()
+                    self.panels.clear()
+
+    def test_text_contrast(self):
+        script = """(() => {
+          const parse = (value) => {
+            const n = value.match(/[\\d.]+/g).map(Number);
+            return n.length === 3 ? [...n, 1] : n;
+          };
+          const over = (top, under) => under.map((c, i) => top[i] * top[3] + c * (1 - top[3]));
+          const light = (rgb) => rgb.map((c) => c / 255).map((c) => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+            .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+          const base = matchMedia('(prefers-color-scheme: dark)').matches ? [44, 44, 46] : [236, 236, 236];
+          return [...document.querySelectorAll('body *')].filter((n) => n.getClientRects().length && !n.disabled &&
+            [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())).map((n) => {
+              let back = base;
+              const chain = [];
+              for (let p = n; p instanceof Element; p = p.parentElement) chain.unshift(p);
+              chain.forEach((p) => { back = over(parse(getComputedStyle(p).backgroundColor), back); });
+              const style = getComputedStyle(n);
+              const colour = parse(style.color);
+              const front = over([colour[0], colour[1], colour[2], colour[3] * Number(style.opacity)], back);
+              const [a, b] = [light(front), light(back)].sort((x, y) => y - x);
+              return [n.id || n.className || n.tagName, Math.round((a + 0.05) / (b + 0.05) * 100) / 100];
+            }).filter(([, ratio]) => ratio < 4.5);
+        })()"""
+        for dark in (False, True):
+            self.app = App(ROOT)
+            panel = self.start(SAMPLES, height=900, dark=dark)
+            self.click(panel, ".note:nth-child(5) .delete")
+            self.click(panel, "#add-note")
+            with self.subTest(dark=dark):
+                self.assertEqual(panel.eval(script), [])
+
+    def test_thousands_of_notes_stay_quick(self):
+        panel = self.start()
+        self.app.run("""
+          var note = (i, key) => ({ id: "n" + i, mediaKey: key, timestampSeconds: i, title: "Note " + i, description: "x".repeat(200),
+            category: "", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" });
+          app.memory.library = JSON.stringify({ schemaVersion: 1, revision: 1, notes: Array.from({ length: 5000 },
+            (_, i) => note(i, i < 500 ? %s : "/Videos/" + (i %% 40) + ".mp4")) });
+        """ % json.dumps(VIDEO))
+        took = self.app.get("(() => { const t = Date.now(); p.press('Ctrl+m'); return Date.now() - t; })()")
+        panel.settle()
+        self.assertEqual(len(self.titles(panel)), 501)
+        print(f"\n  marker with 5,000 stored notes: {took} ms")
+        self.assertLess(took, 500)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
