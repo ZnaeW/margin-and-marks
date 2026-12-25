@@ -17,6 +17,7 @@ This project follows [Semantic Versioning](https://semver.org) and the format of
 - If IINA loses its settings and the safety copy is there but can't be read, the plugin now stops and asks instead of starting empty and overwriting it.
 - A safety copy left over from deleted notes can no longer replace notes written later.
 - The warning about the safety copy no longer says that your notes were saved: with a full disk, neither file may have been written.
+- **Copy notes** keeps the line breaks of each note in every Markdown app. Some joined the title and the text in one line.
 
 ## [0.2.0] - 2026-12-25
 
