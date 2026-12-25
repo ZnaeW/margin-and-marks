@@ -1,0 +1,444 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 ZnaeW */
+
+/* The page is transparent: IINA's own sidebar material shows through. */
+:root {
+  color-scheme: light dark;
+  --ink: rgb(0 0 0 / 0.88);
+  --muted: rgb(0 0 0 / 0.62);
+  --line: rgb(0 0 0 / 0.13);
+  --control: rgb(0 0 0 / 0.07);
+  --control-hover: rgb(0 0 0 / 0.12);
+  --field: rgb(255 255 255 / 0.75);
+  --marker: #f5b921;
+  --marker-hover: #ffc93f;
+  --on-marker: #261a00;
+  --time: #7d4f00;
+  --danger: #b3261e;
+  --row: rgb(0 0 0 / 0.05);
+  --focus: #0a63d8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: rgb(255 255 255 / 0.92);
+    --muted: rgb(255 255 255 / 0.66);
+    --line: rgb(255 255 255 / 0.15);
+    --control: rgb(255 255 255 / 0.11);
+    --control-hover: rgb(255 255 255 / 0.18);
+    --field: rgb(0 0 0 / 0.3);
+    --time: #f8c94a;
+    --danger: #ff9b93;
+    --row: rgb(255 255 255 / 0.07);
+    --focus: #7db4ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font: 13px/1.4 -apple-system, system-ui, sans-serif;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.hint:empty,
+.warning:empty {
+  display: none;
+}
+
+.time,
+#position {
+  color: var(--time);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons and fields */
+
+button {
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--control);
+  color: var(--ink);
+  font: inherit;
+}
+
+button:hover {
+  background: var(--control-hover);
+}
+
+button.primary {
+  background: var(--marker);
+  color: var(--on-marker);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  background: var(--marker-hover);
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+input[type="text"],
+textarea,
+select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+textarea {
+  display: block;
+  min-height: 62px;
+  resize: vertical;
+}
+
+input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--marker);
+}
+
+/* What is playing */
+
+header {
+  flex: none;
+  padding: 12px 14px;
+}
+
+.now {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+h1 {
+  flex: 1;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.actions button {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+kbd {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+header .hint {
+  margin-top: 8px;
+}
+
+/* Editor */
+
+#editor {
+  flex: none;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--row);
+}
+
+h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#editor label:not(.check) {
+  display: block;
+  margin: 10px 0 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.check {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.focus-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+#discard-question {
+  flex: 1 1 100%;
+}
+
+/* Saved data that needs a decision */
+
+#problem {
+  flex: none;
+  padding: 14px;
+  border-top: 1px solid var(--line);
+}
+
+#problem button {
+  margin: 10px 8px 0 0;
+}
+
+#problem .hint {
+  margin-top: 8px;
+}
+
+/* Notes */
+
+main {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+#count {
+  padding: 10px 14px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#notes {
+  padding: 0 6px 10px;
+  list-style: none;
+}
+
+.note {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  position: relative;
+  border-radius: 7px;
+}
+
+.note:hover,
+.note:focus-within {
+  background: var(--row);
+}
+
+/* The latest note keeps a highlighter stroke, so a quick marker is easy to spot. */
+.note.latest::before {
+  content: "";
+  position: absolute;
+  inset: 5px auto 5px 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--marker);
+}
+
+.jump {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+  padding: 6px 4px 6px 8px;
+  background: none;
+  text-align: left;
+}
+
+.jump:hover {
+  background: none;
+}
+
+.jump .time {
+  flex: none;
+  min-width: 40px;
+}
+
+.heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin-right: 8px;
+}
+
+.title.untitled {
+  color: var(--muted);
+}
+
+.category {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tools {
+  display: flex;
+  align-items: flex-start;
+  padding: 2px 2px 0 0;
+}
+
+.tools button {
+  padding: 4px 7px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tools button:hover {
+  background: var(--control);
+  color: var(--ink);
+}
+
+.description,
+.more {
+  grid-column: 1 / -1;
+  margin-left: 58px;
+}
+
+.long-times .jump .time {
+  min-width: 54px;
+}
+
+.long-times .description,
+.long-times .more {
+  margin-left: 72px;
+}
+
+.description {
+  overflow: hidden;
+  padding: 0 10px 7px 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.description.clamped {
+  display: -webkit-box;
+  max-height: calc(3 * 1.4em);
+  margin-bottom: 7px;
+  padding-bottom: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.more {
+  justify-self: start;
+  min-height: 0;
+  margin-bottom: 7px;
+  padding: 1px 0;
+  background: none;
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.more:hover {
+  background: none;
+}
+
+/* Feedback */
+
+footer {
+  flex: none;
+}
+
+.warning,
+#notice {
+  padding: 9px 14px;
+  border-top: 1px solid var(--line);
+}
+
+#notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#notice-text {
+  flex: 1;
+}
+
+#notice.error #notice-text,
+.warning {
+  color: var(--danger);
+}
+
+/* In a short window the whole panel scrolls instead of squeezing the list. */
+@media (max-height: 520px) {
+  body {
+    display: block;
+    height: auto;
+  }
+
+  main {
+    overflow: visible;
+  }
+}

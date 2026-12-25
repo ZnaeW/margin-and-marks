@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 ZnaeW -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      Nothing may be loaded from or sent to the network. This says "file:" and not
+      "'self'" on purpose: on a file:// page, WebKit lets 'self' load remote scripts.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src file:; style-src file:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Video Notes</title>
+    <link rel="stylesheet" href="sidebar.css" />
+  </head>
+  <body>
+    <header>
+      <div class="now">
+        <h1 id="name"></h1>
+        <output id="position" aria-live="off"></output>
+      </div>
+      <div class="actions">
+        <button type="button" id="add-marker" class="primary">
+          <span data-text="actions.marker"></span><kbd id="marker-keys"></kbd>
+        </button>
+        <button type="button" id="add-note">
+          <span data-text="actions.note"></span><kbd id="note-keys"></kbd>
+        </button>
+      </div>
+      <p id="reason" class="hint"></p>
+      <p id="shortcut-warning" class="hint"></p>
+    </header>
+
+    <form id="editor" autocomplete="off" hidden>
+      <h2><span id="editor-heading"></span> <span id="editor-time" class="time"></span></h2>
+      <p id="editor-elsewhere" class="hint"></p>
+      <p id="editor-focus" class="focus-hint" data-text="editor.focus" hidden></p>
+      <label for="title" data-text="editor.title"></label>
+      <input id="title" type="text" />
+      <label for="description" data-text="editor.description"></label>
+      <textarea id="description" rows="4"></textarea>
+      <label for="category" data-text="editor.category"></label>
+      <select id="category"></select>
+      <label id="resume-row" class="check"><input id="resume" type="checkbox" /><span data-text="editor.resume"></span></label>
+      <div id="editor-buttons" class="buttons">
+        <button type="button" id="cancel" data-text="editor.cancel"></button>
+        <button type="submit" class="primary" data-text="editor.save"></button>
+      </div>
+      <div id="discard-buttons" class="buttons" role="group" aria-labelledby="discard-question" hidden>
+        <span id="discard-question" data-text="editor.discard-question"></span>
+        <button type="button" id="discard" class="danger" data-text="editor.discard"></button>
+        <button type="button" id="keep" class="primary" data-text="editor.keep"></button>
+      </div>
+    </form>
+
+    <section id="problem" role="alert" hidden>
+      <p id="problem-text"></p>
+      <button type="button" id="restore" class="primary"></button>
+      <button type="button" id="fresh" data-text="problem.fresh"></button>
+      <p id="fresh-detail" class="hint" data-text="problem.fresh-detail"></p>
+    </section>
+
+    <main id="list-area" hidden>
+      <h2 id="count"></h2>
+      <ol id="notes"></ol>
+    </main>
+
+    <footer>
+      <p id="warning" class="warning" role="status"></p>
+      <div id="notice" hidden>
+        <span id="notice-text" role="status"></span>
+        <button type="button" id="undo" data-text="notice.undo"></button>
+        <button type="button" id="dismiss" data-text="notice.dismiss"></button>
+      </div>
+    </footer>
+
+    <template id="note-template">
+      <li class="note">
+        <button type="button" class="jump">
+          <span class="time"></span>
+          <span class="heading"><span class="title"></span><span class="category"></span></span>
+        </button>
+        <div class="tools">
+          <button type="button" class="edit"></button>
+          <button type="button" class="delete"></button>
+        </div>
+        <p class="description"></p>
+        <button type="button" class="more"></button>
+      </li>
+    </template>
+
+    <script src="lib/common.js"></script>
+    <script src="lib/strings.js"></script>
+    <script src="sidebar.js"></script>
+  </body>
+</html>
