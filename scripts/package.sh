@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 ZnaeW
 #
-# Builds the installable plugin: sh scripts/package.sh [output folder]
+# Builds the installable plugin and its checksum: sh scripts/package.sh [output folder]
 # Only the files listed here are included. Needs zip.
 set -eu
 
@@ -33,8 +33,8 @@ cp "$new" "$package"
 cd "$out"
 name=$(basename "$package")
 if command -v shasum >/dev/null 2>&1; then
-  shasum -a 256 "$name" >"$name.sha256"
+  shasum -a 256 "$name" >SHA256SUMS.txt
 else
-  sha256sum "$name" >"$name.sha256"
+  sha256sum "$name" >SHA256SUMS.txt
 fi
-cat "$name.sha256"
+cat SHA256SUMS.txt
