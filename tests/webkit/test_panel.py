@@ -14,10 +14,17 @@ SHOTS = pathlib.Path(sys.argv.pop()) if len(sys.argv) > 1 and not sys.argv[-1].s
 VIDEO = "/Videos/BJJ/Half Guard - Volume 2.mp4"
 SAMPLES = [
     (261, "Half guard entry", "", "technique"),
-    (832.5, "Elbow position", "Keep the elbow inside the knee line before moving the hips.", "detail"),
+    (832.5, "Elbow position", "Keep the elbow inside the knee line before moving the hips.", "detail", "half guard"),
     (1155, "Recover the guard", "", "technique"),
-    (1472.35, "Don’t lose the underhook", "Check it before starting the sweep. " * 9, "review"),
+    (1472.35, "Don’t lose the underhook", "Check it before starting the sweep. " * 9, "review", "half guard, sweeps"),
     (2463, "", "", ""),
+]
+
+TAGGED = [
+    (10, "Entry", "", "technique", "half guard"),
+    (20, "Técnica de codo", "Keep it in", "detail", "Half Guard, elbow"),
+    (30, "Only a title", "", ""),
+    (40, "", "", ""),
 ]
 
 
@@ -35,10 +42,10 @@ class PanelTest(unittest.TestCase):
         panel = Panel(self.app, "p", **options)
         self.panels.append(panel)
         panel.load()
-        for seconds, title, description, category in notes:
+        for seconds, title, description, category, *tags in notes:
             self.app.run(f"p.position = {seconds}; p.press('Ctrl+n');")
             panel.settle(0.05)
-            self.fill(panel, title, description, category)
+            self.fill(panel, title, description, category, *tags)
             self.click(panel, "#editor [type=submit]")
         self.app.run(f"p.position = {position};")
         return panel
@@ -47,9 +54,10 @@ class PanelTest(unittest.TestCase):
         panel.eval(f"document.querySelector({json.dumps(selector)}).click()")
         panel.settle(0.08)
 
-    def fill(self, panel, title="", description="", category=""):
+    def fill(self, panel, title="", description="", category="", tags=""):
         panel.eval(f"""(() => {{
           title.value = {json.dumps(title)};
+          tags.value = {json.dumps(tags)};
           description.value = {json.dumps(description)};
           category.value = {json.dumps(category)};
           title.dispatchEvent(new Event("input", {{ bubbles: true }}));
@@ -79,7 +87,7 @@ class PanelTest(unittest.TestCase):
     def test_only_its_own_files_are_loaded_and_nothing_can_leave(self):
         panel = self.start()
         names = sorted(uri.rsplit("/", 1)[1] for uri in panel.requests)
-        self.assertEqual(names, ["common.js", "sidebar.css", "sidebar.html", "sidebar.js", "strings.js"])
+        self.assertEqual(names, ["common.js", "review.js", "sidebar.css", "sidebar.html", "sidebar.js", "strings.js"])
         self.assertTrue(all(uri.startswith("file://") for uri in panel.requests))
         panel.eval("""(() => {
           window.violations = [];
@@ -208,7 +216,7 @@ class PanelTest(unittest.TestCase):
         panel = self.start([(10, "A `quoted` title", "first\nsecond", "detail"), (20, "", "", "")])
         self.click(panel, "#copy")
         self.assertEqual(panel.clipboard(),
-                         "# Half Guard - Volume 2.mp4\n\n- **00:10** A `quoted` title (Detail)\n  first\n  second\n- **00:20** Marker\n")
+                         "# Half Guard - Volume 2.mp4\n\n- **00:10** A `quoted` title (Detail)  \n  first  \n  second\n- **00:20** Marker\n")
         self.assertEqual(self.text(panel, "#copy"), "Copied")
         self.assertEqual(panel.eval("document.activeElement.id"), "copy")
         self.assertEqual(panel.eval("document.querySelectorAll('.copy-source').length"), 0)
@@ -217,6 +225,133 @@ class PanelTest(unittest.TestCase):
         self.click(panel, ".note .delete")
         self.click(panel, ".note .delete")
         self.assertFalse(self.visible(panel, "#copy"))
+
+    # Finding and reviewing
+
+    def search(self, panel, text=None, choice=None):
+        if text is not None:
+            panel.eval(f"(() => {{ search.value = {json.dumps(text)}; search.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
+        if choice is not None:
+            panel.eval(f"(() => {{ filter.value = {json.dumps(choice)}; filter.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()")
+        panel.settle(0.25)
+
+    def test_search_and_filter(self):
+        panel = self.start(TAGGED)
+        self.assertEqual(self.text(panel, "#count"), "4 notes")
+        self.search(panel, "TECNICA codo")
+        self.assertEqual(self.titles(panel), ["Técnica de codo"])
+        self.assertEqual(self.text(panel, "#count"), "1 of 4 notes")
+        self.assertEqual(panel.eval("document.querySelectorAll('.mark.aside').length"), 3)
+        self.shot(panel, "search")
+        self.search(panel, "nothing like this")
+        self.assertEqual(self.text(panel, "#count"), "No notes match.")
+        self.assertFalse(self.visible(panel, "#copy"))
+        self.key(panel, "Escape", target="search")
+        panel.settle()
+        self.assertEqual(len(self.titles(panel)), 4)
+        self.assertEqual(panel.eval("[...filter.options].map((o) => o.textContent)"),
+                         ["All", "Detail", "Technique", "#half guard", "#elbow"])
+        self.search(panel, choice="tag:half guard")
+        self.assertEqual(self.titles(panel), ["Entry", "Técnica de codo"])
+        self.click(panel, "#copy")
+        self.assertEqual(panel.clipboard(), "# Half Guard - Volume 2.mp4\n\n- **00:10** Entry (Technique) #half-guard\n"
+                         "- **00:20** Técnica de codo (Detail) #half-guard #elbow  \n  Keep it in\n")
+        self.click(panel, "#add-marker")
+        self.assertEqual(len(self.titles(panel)), 5, "a new note is never hidden by the search")
+        self.assertEqual(panel.eval("filter.value"), "")
+
+    def test_tags_are_suggested(self):
+        panel = self.start(TAGGED)
+        self.click(panel, "#add-note")
+        chips = "[...document.querySelectorAll('#tag-suggestions button')].map((b) => b.textContent)"
+        self.assertEqual(panel.eval(chips), ["half guard", "elbow"])
+        self.fill(panel, "New", tags="guillotine, HALF")
+        panel.eval("tags.dispatchEvent(new Event('input', { bubbles: true }))")
+        self.assertEqual(panel.eval(chips), ["half guard"])
+        self.shot(panel, "tags")
+        self.click(panel, "#tag-suggestions button")
+        self.assertEqual(panel.eval("[tags.value, document.activeElement.id]"), ["guillotine, half guard, ", "tags"])
+        self.assertTrue(self.key(panel, "Enter", metaKey=True))
+        panel.settle()
+        self.assertEqual(self.text(panel, ".note.latest .tags"), "#guillotine#half guard")
+
+    def test_all_the_videos(self):
+        other = "/Videos/BJJ/Guard Passing.mp4"
+        self.start([(30, "Knee cut", "Keep the elbow close", "technique", "passing")], video=other)
+        self.app.run("p.closeWindow(); app.quit();")
+        panel = self.start(TAGGED)
+        self.click(panel, "#view-library")
+        self.assertEqual(self.text(panel, "#count"), "2 videos")
+        self.assertEqual(panel.eval("[...document.querySelectorAll('.video-name')].map((n) => n.textContent)"),
+                         ["Half Guard - Volume 2.mp4", "Guard Passing.mp4"])
+        self.assertIn("open now", self.text(panel, ".video-detail"))
+        self.click(panel, ".video:nth-child(2) .toggle")
+        self.assertEqual(panel.eval("[...document.querySelectorAll('#library .title')].map((n) => n.textContent)"), ["Knee cut"])
+        self.assertTrue(self.visible(panel, ".video:nth-child(2) .bring"))
+        self.shot(panel, "library")
+        self.search(panel, "elbow")
+        self.assertEqual(self.text(panel, "#count"), "2 notes found")
+        self.shot(panel, "library-search")
+        self.click(panel, ".video:nth-child(2) .jump")
+        self.assertIn("Open Guard Passing.mp4, in BJJ", self.text(panel, "#notice-text"))
+        panel.settle(4.3)
+        self.assertTrue(self.visible(panel, "#notice"), "it stays until the video is opened")
+        self.app.run(f"p.open({json.dumps(other)})")
+        panel.settle()
+        self.assertEqual(self.app.get("p.seeks.slice(-1)"), [30])
+        self.assertFalse(self.visible(panel, "#notice"))
+        self.click(panel, "#view-video")
+        self.assertEqual(panel.eval("[...document.querySelectorAll('#notes .title')].map((n) => n.textContent)"), ["Knee cut"])
+
+    def test_notes_of_a_moved_video(self):
+        self.app.run(f"var p = app.openPlayer(); p.open({json.dumps(VIDEO)}, {{ size: 5000 }}); p.press('Ctrl+m'); p.closeWindow(); app.quit();")
+        self.app.run("var p = app.openPlayer(); p.open('/Volumes/Study/Volume 2.mp4', { size: 5000 });")
+        panel = Panel(self.app, "p")
+        self.panels.append(panel)
+        panel.load()
+        self.assertIn("saved for this same file as Half Guard - Volume 2.mp4, in BJJ", self.text(panel, "#moved-text"))
+        self.shot(panel, "moved")
+        self.click(panel, "#bring")
+        self.assertEqual(self.titles(panel), ["Marker"])
+        self.assertFalse(self.visible(panel, "#moved"))
+        self.click(panel, "#undo")
+        self.assertEqual(self.titles(panel), [])
+        self.click(panel, "#decline")
+        self.assertFalse(self.visible(panel, "#moved"))
+
+    def test_review(self):
+        panel = self.start(TAGGED)
+        self.click(panel, "#start-review")
+        self.assertFalse(self.visible(panel, "#list-area"))
+        self.assertEqual(self.text(panel, "#review-left"), "3 left", "a marker has nothing to ask")
+        self.assertFalse(self.visible(panel, "#review-text"))
+        self.assertEqual(panel.eval("document.activeElement.id"), "review-show")
+        self.shot(panel, "review-question")
+        first = self.text(panel, "#review-title")
+        self.click(panel, "#review-show")
+        self.assertTrue(self.visible(panel, "#review-text"))
+        self.assertEqual(panel.eval("document.activeElement.id"), "review-got")
+        self.shot(panel, "review-answer")
+        self.click(panel, "#review-watch")
+        self.assertEqual(self.app.get("p.seeks.length"), 1)
+        self.click(panel, "#review-again")
+        self.assertEqual(self.text(panel, "#review-left"), "3 left")
+        seen = []
+        for _ in range(3):
+            seen.append(self.text(panel, "#review-title"))
+            self.click(panel, "#review-show")
+            self.click(panel, "#review-got")
+        self.assertEqual(sorted(seen), ["Entry", "Only a title", "Técnica de codo"])
+        self.assertEqual(seen[-1], first, "it comes back at the end")
+        self.assertEqual(self.text(panel, "#review-summary"), "You reviewed 3 notes. 1 needed another try.")
+        self.click(panel, "#review-close")
+        self.assertEqual(len(self.titles(panel)), 4)
+        self.search(panel, choice="tag:elbow")
+        self.click(panel, "#start-review")
+        self.assertEqual(self.text(panel, "#review-left"), "1 left", "only what is in view")
+        self.key(panel, "Escape")
+        panel.settle()
+        self.assertTrue(self.visible(panel, "#list-area"))
 
     # Marks
 
@@ -239,6 +374,23 @@ class PanelTest(unittest.TestCase):
         panel.eval(click % (2, 70))
         panel.settle()
         self.assertEqual(self.app.get("p.seeks.length"), 1, "a click away from the marks does nothing")
+
+    def test_previous_next_and_marking_earlier(self):
+        panel = self.start()
+        self.assertFalse(self.visible(panel, "#steps"), "nothing to move through yet")
+        self.app.run("p.position = 100")
+        self.click(panel, "#add-marker")
+        self.assertEqual(panel.eval("[earlier.value, earlier.selectedOptions[0].text]"), ["0", "when I press"])
+        panel.eval("(() => { earlier.value = '5'; earlier.dispatchEvent(new Event('change', { bubbles: true })); })()")
+        panel.settle()
+        self.assertEqual(panel.eval("earlier.value"), "5")
+        self.app.run("p.position = 200")
+        self.click(panel, "#add-marker")
+        self.app.run("p.position = 0")
+        self.click(panel, "#go-next")
+        self.click(panel, "#go-next")
+        self.click(panel, "#go-previous")
+        self.assertEqual(self.app.get("p.seeks"), [100, 195, 100])
 
     def test_marks_and_text_over_the_video(self):
         for dark in (False, True):
@@ -346,8 +498,18 @@ class PanelTest(unittest.TestCase):
                     self.assertTrue(self.visible(panel, ".note:nth-child(4) .more"))
                     theme = "dark" if dark else "light"
                     self.shot(panel, f"list-{width}-{theme}")
+                    self.click(panel, "#view-library")
+                    self.click(panel, ".video .toggle")
+                    panel.eval("options.open = true")
+                    self.assertEqual(panel.eval(overflow), [])
+                    self.click(panel, "#start-review")
+                    self.click(panel, "#review-show")
+                    self.assertEqual(panel.eval(overflow), [])
+                    self.click(panel, "#review-end")
+                    self.click(panel, "#view-video")
+                    panel.eval("options.open = false")
                     self.click(panel, "#add-note")
-                    self.fill(panel, "Don’t lose the underhook", "Check it before starting the sweep.", "review")
+                    self.fill(panel, "Don’t lose the underhook", "Check it before starting the sweep.", "review", "half guard, sweeps")
                     self.assertEqual(panel.eval(overflow), [])
                     self.shot(panel, f"editor-{width}-{theme}")
                     panel.close()
@@ -382,6 +544,14 @@ class PanelTest(unittest.TestCase):
             self.click(panel, ".note:nth-child(5) .delete")
             self.click(panel, "#add-note")
             with self.subTest(dark=dark):
+                self.assertEqual(panel.eval(script), [])
+                self.click(panel, "#cancel")
+                panel.eval("options.open = true")
+                self.click(panel, "#view-library")
+                self.click(panel, ".video .toggle")
+                self.assertEqual(panel.eval(script), [])
+                self.click(panel, "#start-review")
+                self.click(panel, "#review-show")
                 self.assertEqual(panel.eval(script), [])
 
     def test_thousands_of_notes_stay_quick(self):

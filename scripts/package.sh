@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 ZnaeW
 #
-# Builds the installable plugin: sh scripts/package.sh [output folder]
+# Builds the installable plugin and its checksum: sh scripts/package.sh [output folder]
 # Only the files listed here are included. Needs zip.
 set -eu
 
-FILES="Info.json main.js sidebar.html sidebar.css sidebar.js overlay.html overlay.css overlay.js
-lib/common.js lib/media.js lib/storage.js lib/strings.js lib/validation.js LICENSE"
+FILES="Info.json main.js sidebar.html sidebar.css sidebar.js review.js overlay.html overlay.css overlay.js
+lib/common.js lib/library.js lib/media.js lib/storage.js lib/strings.js lib/validation.js LICENSE"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "${1:-$root/dist}"
@@ -27,14 +27,15 @@ done
 
 # -X leaves out user and group ids, -D leaves out folder entries.
 new="$work/package.zip"
+# shellcheck disable=SC2086 # The list has to be split into names.
 (cd "$work" && TZ=UTC zip -q -X -D "$new" $FILES)
 cp "$new" "$package"
 
 cd "$out"
 name=$(basename "$package")
 if command -v shasum >/dev/null 2>&1; then
-  shasum -a 256 "$name" >"$name.sha256"
+  shasum -a 256 "$name" >SHA256SUMS.txt
 else
-  sha256sum "$name" >"$name.sha256"
+  sha256sum "$name" >SHA256SUMS.txt
 fi
-cat "$name.sha256"
+cat SHA256SUMS.txt

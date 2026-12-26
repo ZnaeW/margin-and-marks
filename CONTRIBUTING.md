@@ -20,9 +20,12 @@ A change should keep these true. If it can't, open an issue first so we can talk
 | `sidebar.html`, `.css`, `.js` | The panel. It draws state and reports actions, nothing else |
 | `overlay.html`, `.css`, `.js` | The marks and text over the video. It only draws |
 | `lib/storage.js` | Saving, the safety copy and recovery |
+| `lib/library.js` | Looks at all the videos: the list, the search and moved files |
 | `lib/validation.js` | Checks for panel messages and stored data |
 | `lib/media.js` | Identifies the open file |
 | `lib/common.js`, `lib/strings.js` | Shared with the pages: message encoding, limits, timeline math, texts |
+
+[docs/architecture.md](docs/architecture.md) follows a note from the key press to the disk, and lists every message between the parts.
 
 The identifier, `io.github.znaew.video-notes`, comes from the project's first name. It stays, because IINA stores each plugin's data under it: changing it would leave everyone's notes behind.
 
@@ -52,6 +55,15 @@ Three things about IINA that are easy to miss: `require()` only works at the top
 
 If you change its meaning, raise `schemaVersion` and add a migration. Older versions of the plugin refuse to touch newer data.
 
+## Get the code
+
+```sh
+git clone https://github.com/ZnaeW/margin-and-marks.git
+cd margin-and-marks
+```
+
+There is nothing to install or compile. The files in the repository are the plugin.
+
 ## Try your changes in IINA
 
 Link your copy once, then restart IINA and enable the plugin in **Settings → Plugins**:
@@ -64,13 +76,13 @@ Use **Plugin → Reload All Plugins** after each change, and `iina-plugin unlink
 
 ## Test
 
-You need Node.js 20 or later. There is nothing to install.
+You need Node.js 20 or later, `zip` and `unzip`. There are no packages to install.
 
 ```sh
 node --test tests/*.test.js
 ```
 
-The panel is also tested in real WebKit, on Linux. This runs on every pull request, and you can run it yourself:
+The panel is also tested in real WebKit, on Linux. Every pull request runs both suites, and the first one on macOS too. To run the second yourself:
 
 ```sh
 sudo apt-get install python3-gi python3-gi-cairo gir1.2-webkit2-4.1 xvfb
@@ -85,7 +97,7 @@ These tests simulate the player. If you change shortcuts, focus, events or stora
 sh scripts/package.sh
 ```
 
-It writes the `.iinaplgz` file and its SHA-256 to `dist/`.
+It writes the `.iinaplgz` file and its checksum, `SHA256SUMS.txt`, to `dist/`. [docs/releasing.md](docs/releasing.md) explains how a version is published.
 
 ## Translations
 

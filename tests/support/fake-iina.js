@@ -19,7 +19,7 @@
 function createFakeApp(sources, options) {
   const settings = Object.assign({ entry: "main.js", preferenceDefaults: {}, permissions: [] }, options);
   const app = {
-    disk: { preferences: null, data: {} },
+    disk: { preferences: null, data: {}, trash: [] },
     memory: {},
     failPreferenceWrites: false,
     failDataWrites: false,
@@ -79,6 +79,8 @@ function createFakeApp(sources, options) {
       overlayOutbox: [],
       menu: [],
       seeks: [],
+      osd: [],
+      playlist: [],
     };
     const listeners = {};
     let panelListeners = {};
@@ -93,8 +95,8 @@ function createFakeApp(sources, options) {
       player.emit("mpv.pause.changed", value);
     };
 
-    player.open = (path, { duration = 3300, position = 0, paused = false } = {}) => {
-      player.media = { path, duration };
+    player.open = (path, { duration = 3300, position = 0, paused = false, size = 0 } = {}) => {
+      player.media = { path, duration, size };
       player.position = position;
       player.paused = paused;
       player.emit("iina.file-started");
@@ -119,6 +121,7 @@ function createFakeApp(sources, options) {
       path: () => (player.media ? player.media.path : null),
       "time-pos": () => (player.media ? player.position : null),
       duration: () => (player.media ? player.media.duration : null),
+      "file-size": () => (player.media && player.media.size ? player.media.size : null),
       pause: () => player.paused,
       filename: () => (player.media ? player.media.path.split("/").pop() : null),
     };
@@ -210,7 +213,7 @@ function createFakeApp(sources, options) {
           player.seeks.push(seconds);
           player.position = seconds;
         },
-        osd: () => (settings.permissions.includes("show-osd") ? undefined : denied("show-osd")),
+        osd: (text) => (settings.permissions.includes("show-osd") ? void player.osd.push(text) : denied("show-osd")),
       },
       mpv: {
         getFlag: (name) => property(name) === true,
@@ -257,6 +260,19 @@ function createFakeApp(sources, options) {
           app.disk.data[path] = content;
         },
         delete: (path) => { delete app.disk.data[dataPath(path)]; },
+        trash: (path) => {
+          app.disk.trash.push(app.disk.data[dataPath(path)]);
+          delete app.disk.data[path];
+        },
+      },
+      // Playing what is already in the playlist needs no permission. Adding files does.
+      playlist: {
+        list: () => player.playlist.map((filename) => ({ filename, title: null, isPlaying: false, isCurrent: false })),
+        play: (index) => {
+          player.emit("mpv.end-file");
+          player.open(player.playlist[index]);
+        },
+        add: () => denied("file-system"),
       },
       http: { get: () => denied("network-request"), post: () => denied("network-request") },
       utils: { exec: () => undefined, preferredLocalizations: () => (playerOptions && playerOptions.languages) || ["en"] },

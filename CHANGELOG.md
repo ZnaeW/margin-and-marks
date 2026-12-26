@@ -2,6 +2,24 @@
 
 This project follows [Semantic Versioning](https://semver.org) and the format of [Keep a Changelog](https://keepachangelog.com).
 
+## [0.4.0] - Unreleased
+
+### Added
+
+- Go to the previous or the next note with <kbd>⌃J</kbd> and <kbd>⌃K</kbd>, the panel or the **Plugin** menu. A message says which one it is.
+- **Save the time** can place new notes 2, 3, 5 or 10 seconds before the key press. It is off unless you choose it.
+- Search the notes by words, type or tag.
+- **All videos** lists every video with notes, searches in all of them, and goes to a note of any of them.
+- **Review** shows the title of a note and waits before showing the rest. The ones you miss come back at the end.
+- Your own tags, next to the type. The ones you have used are suggested.
+- The panel recognizes a video that was moved or renamed by its size and duration, and offers its notes. They can also be moved by hand.
+
+### Changed
+
+- **Copy notes** copies the notes in view, with their tags.
+- **Show on video** is now under **Options**.
+- The size and duration of each video with notes are saved with them.
+
 ## [0.3.0] - Unreleased
 
 ### Added
@@ -11,6 +29,12 @@ This project follows [Semantic Versioning](https://semver.org) and the format of
 ### Changed
 
 - The project is now called Margin & Marks. Existing notes are kept.
+
+### Fixed
+
+- If IINA loses its settings and the safety copy is there but can't be read, the plugin now stops and asks instead of starting empty and overwriting it.
+- A safety copy left over from deleted notes can no longer replace notes written later.
+- The warning about the safety copy no longer says that your notes were saved: with a full disk, neither file may have been written.
 
 ## [0.2.0] - 2026-12-25
 

@@ -7,9 +7,9 @@ const ROOT = path.join(__dirname, "..", "..");
 const INFO = JSON.parse(fs.readFileSync(path.join(ROOT, "Info.json"), "utf8"));
 /** Exactly the files that go into the installable package. */
 const PACKAGED = [
-  "Info.json", "main.js", "sidebar.html", "sidebar.css", "sidebar.js",
+  "Info.json", "main.js", "sidebar.html", "sidebar.css", "sidebar.js", "review.js",
   "overlay.html", "overlay.css", "overlay.js",
-  "lib/common.js", "lib/media.js", "lib/storage.js", "lib/strings.js", "lib/validation.js",
+  "lib/common.js", "lib/library.js", "lib/media.js", "lib/storage.js", "lib/strings.js", "lib/validation.js",
   "LICENSE",
 ];
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
